@@ -23,7 +23,8 @@ Every check below was run against the live deployment or this repository. Dates 
 | Bundle compose file differs from source only by prebuilt images | Pass | 27 Nov |
 | Template rendered with the live configuration equals the live Caddy site (SHA-256) | Pass | 28 Nov |
 | Live cron file, staged compose override and backup script equal the repository versions before the 28 Nov review fixes (SHA-256) | Pass | 28 Nov |
-| Installer, renderer, backup script and cron file after the review fixes: deployed and SHA-256-matched to the server | Not yet deployed | Next owner install run |
+| Review-fixed installer re-run on the live server (same release): all 8 steps passed, including rendering the Caddy site from the template, validation and reload; first backup saved; all six services healthy | Pass | 28 Nov |
+| After that run, the live backup script, cron file and Caddy site equal the repository versions (SHA-256 `57277011…`, `e7023685…`, rendered `6f0731bd…`); public endpoint 200, API 401 without token | Pass | 28 Nov |
 
 ## Live system
 
