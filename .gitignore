@@ -1,0 +1,45 @@
+# ---- Private: never commit (credentials, private narrative, memory, owner documents) ----
+CREDENTIALS.md
+PROJECT-DOSSIER.md
+TASKS.md
+memory/
+study/
+my-project-view/
+.claude/settings.local.json
+
+# ---- Secrets and environment files (examples are committed) ----
+.env
+.env.*
+*.env
+!*.env.example
+!.env.example
+*.key
+*.pem
+*.p12
+*.local
+*.local.json
+
+# ---- Rendered or downloaded artefacts ----
+deploy/**/*.caddy
+!deploy/**/*.caddy.template
+*.tar.gz
+*.zip
+*.sqlite
+backups/
+
+# ---- Separate or retired work kept outside this repository ----
+deploy/n8n-mehz/
+n8n-workflows/
+n8n-docker/
+n8n Automation Workflows/
+
+# ---- Personal scratch tests (automated tests in tests/*.test.sh are committed) ----
+tests/manual/
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+__pycache__/

@@ -1,0 +1,31 @@
+# Project Rules (AI agents and contributors)
+
+Keep this file identical in meaning to CLAUDE.md.
+
+## What this repository is
+Deployment and operations layer for a self-hosted Nod agent (n8n Labs). Nod's own code is not here and is
+never modified; server needs are layered with `deploy/nod-mehz/compose.mehz.yaml`.
+
+## Commands
+- Tests: `bash tests/render-caddy.test.sh`
+- Lint: `shellcheck deploy/nod-mehz/*.sh deploy/nod-mehz/tests/*.sh tests/*.sh`
+- Secret scan: `gitleaks git --redact` (whole history); `pre-commit run --all-files` runs gitleaks on staged changes, shellcheck and the tests
+- Manifest: regenerate `deploy/nod-mehz/MANIFEST.sha256` after changing any listed file (see CONTRIBUTING.md)
+
+## Rules
+1. No secrets, live hostnames, server IPs, account IDs or personal emails in tracked files. Hostnames come
+   from `NOD_PUBLIC_URL` in the private `.env`.
+2. Never run `docker compose down -v` on the live project; volumes hold all data.
+3. Root steps on the server are run by the owner; agents prepare scripts and verify results.
+4. Any change to a deployed file must be proven byte-identical to the live file after deployment (SHA-256).
+5. Documentation uses the status labels in `docs/README.md`. Nothing is called done without evidence in `docs/testing.md`.
+6. Paid actions (model calls beyond the ChatGPT plan, new services) need the owner's explicit approval first.
+7. Add a dependency only for a stated need with no existing equivalent.
+8. Run the tests and lint after every change.
+
+## Protected areas
+- Private, never committed: `CREDENTIALS.md`, `PROJECT-DOSSIER.md`, `memory/`, `study/`, `my-project-view/`,
+  `deploy/**/*.env`, `deploy/n8n-mehz/`.
+
+## Design
+No user interface is built in this repository (Nod provides it), so a design system document is not applicable.

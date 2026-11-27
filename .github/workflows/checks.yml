@@ -1,0 +1,36 @@
+name: checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: shellcheck
+        run: shellcheck deploy/nod-mehz/*.sh deploy/nod-mehz/tests/*.sh tests/*.sh
+      - name: syntax
+        run: for f in deploy/nod-mehz/*.sh deploy/nod-mehz/tests/*.sh tests/*.sh; do bash -n "$f"; done
+      - name: renderer tests
+        run: bash tests/render-caddy.test.sh
+      - name: manifest matches files
+        run: cd deploy/nod-mehz && sha256sum -c MANIFEST.sha256
+      - name: every IPv4-like string in tracked files is on an exact allowlist (docs included)
+        run: |
+          # Loopback, the documented private /28 ranges, Cloudflare's published ranges, test values, a tool version.
+          allowed='^(127\.0\.0\.1|0\.10\.0\.1|1\.2\.3\.4|10\.203\.74\.(0|16|32|48|64)|173\.245\.48\.0|103\.21\.244\.0|103\.22\.200\.0|103\.31\.4\.0|141\.101\.64\.0|108\.162\.192\.0|190\.93\.240\.0|188\.114\.96\.0|197\.234\.240\.0|198\.41\.128\.0|162\.158\.0\.0|104\.16\.0\.0|104\.24\.0\.0|172\.64\.0\.0|131\.0\.72\.0)$'
+          found=$(git grep -h -o -I -E '([0-9]{1,3}\.){3}[0-9]{1,3}' | sort -u | grep -v -E "$allowed" || true)
+          if [ -n "$found" ]; then echo "Unexpected IPv4 address(es):"; echo "$found"; exit 1; fi
+      - name: no private hostname or identifier (terms kept in the PRIVATE_DENYLIST secret)
+        env:
+          DENYLIST: ${{ secrets.PRIVATE_DENYLIST }}
+        run: |
+          if [ -z "$DENYLIST" ]; then echo "PRIVATE_DENYLIST is not set (for example on forks): skipped"; exit 0; fi
+          if printf '%s\n' "$DENYLIST" | grep -v '^$' | git grep -l -i -I -F -f -; then
+            echo "A private term appears in the files listed above"; exit 1
+          fi

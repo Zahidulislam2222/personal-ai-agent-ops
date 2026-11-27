@@ -1,0 +1,6 @@
+Personal AI Agent — deployment and operations
+Copyright 2026 Zahidul Islam
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+It is designed to deploy Nod by n8n Labs (https://github.com/n8n-io/nod), which is licensed separately
+under the Apache License, Version 2.0. No Nod source code is included in this repository.

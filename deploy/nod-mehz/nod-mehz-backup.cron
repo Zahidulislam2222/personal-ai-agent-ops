@@ -1,0 +1,4 @@
+# nod-mehz nightly backup via Nod's own backup.sh (stops server/browser/workspace for a moment).
+# Runs daily at 22:47 server time.
+SHELL=/bin/bash
+47 22 * * * root /srv/apps/nod-mehz/backup-nod-mehz.sh >> /var/log/nod-mehz-backup.log 2>&1

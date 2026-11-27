@@ -1,0 +1,20 @@
+# Pre-commit checks. Install once: pip install pre-commit && pre-commit install
+# Requires gitleaks on PATH. Semgrep runs in CI (.github/workflows/security.yml).
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks-staged
+        name: gitleaks (secrets in staged diff)
+        entry: gitleaks git --pre-commit --staged --redact --no-banner --verbose
+        language: system
+        pass_filenames: false
+      - id: render-caddy-tests
+        name: template renderer tests
+        entry: bash tests/render-caddy.test.sh
+        language: system
+        pass_filenames: false
+        files: ^(deploy/nod-mehz/(render-caddy\.sh|nod-mehz\.caddy\.template)|tests/render-caddy\.test\.sh)$
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.10.0.1
+    hooks:
+      - id: shellcheck

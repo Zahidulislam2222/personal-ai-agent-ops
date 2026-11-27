@@ -1,0 +1,41 @@
+# Server-specific additions to Nod's bundled compose.yaml (merged with --file compose.yaml --file this).
+# Why: this shared VPS has used up Docker's automatic address pools (all 172.17-31/16 and
+# 192.168.x/20 ranges are taken), so Nod's five networks get fixed /28 ranges from the
+# project's registered 10.203.74.0/24 block. CPU caps keep Nod from starving the other apps.
+# Security settings (cap_drop, read_only, internal networks, docker proxy) are left exactly as n8n ships them.
+services:
+  server:
+    cpus: 2
+  browser:
+    cpus: 2
+  workspace:
+    cpus: 1.5
+  postgres:
+    cpus: 1
+    mem_limit: 1g
+  runtime:
+    cpus: 0.25
+  workspace-network:
+    cpus: 0.25
+
+networks:
+  backend:
+    ipam:
+      config:
+        - subnet: 10.203.74.0/28
+  control:
+    ipam:
+      config:
+        - subnet: 10.203.74.16/28
+  outbound:
+    ipam:
+      config:
+        - subnet: 10.203.74.32/28
+  browser:
+    ipam:
+      config:
+        - subnet: 10.203.74.48/28
+  workspace:
+    ipam:
+      config:
+        - subnet: 10.203.74.64/28
