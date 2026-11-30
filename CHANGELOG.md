@@ -31,6 +31,8 @@ All notable changes to this repository. Dates are UTC.
   shows a check (skip it for that run); lead finder test files are named after what they test; docs gain the
   "Partly verified" and "Off" status labels, a status column for the acceptance criteria, and lead finder
   entries in the privacy data inventory and the security assets.
+- CI semgrep excludes one audit rule (`httpsconnection-detected`), which matches every `HTTPSConnection` call;
+  the reason is recorded in [docs/security.md](docs/security.md#scanner-exceptions).
 
 ## [1.0.0] — 2026-11-28
 

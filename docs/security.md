@@ -63,6 +63,12 @@ residual risks are listed at the end.
 Backups contain the `.env` and therefore the secrets; they are stored root-only and must be encrypted
 before they ever leave the server.
 
+## Scanner exceptions
+
+| Rule | Where | Why it is excluded | Recorded |
+|---|---|---|---|
+| Semgrep `python.lang.security.audit.httpsconnection-detected` (CI, `p/security-audit`) | `leadfinder/leadfinder.py` (free-source fetches) and `leadfinder/install_into_nod.py` (upload to Nod) | The rule is an audit reminder that matches every `http.client.HTTPSConnection` call, even one given an explicitly verified TLS context (reproduced locally), so no code form passes it. Its concern is Python before 3.4.3, which did not verify certificates; both files run on Python 3.11 or later (Nod's workspace, CI on 3.11 and 3.15), where `HTTPSConnection` verifies certificates and host names by default. The helper refuses any non-HTTPS URL and any redirect to another host (unit-tested); the installer accepts only an `https://` Nod address. Every other `p/security-audit` rule still runs and fails the build | 1 December 2026; review when the Python floor or the HTTP code changes |
+
 ## Reporting a vulnerability
 
 See [SECURITY.md](../SECURITY.md). Vulnerabilities in Nod itself should go to n8n Labs.
