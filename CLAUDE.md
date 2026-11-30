@@ -5,9 +5,11 @@ Keep this file identical in meaning to AGENTS.md.
 ## What this repository is
 Deployment and operations layer for a self-hosted Nod agent (n8n Labs). Nod's own code is not here and is
 never modified; server needs are layered with `deploy/nod-mehz/compose.mehz.yaml`.
+`leadfinder/` is a lead-finder job that runs inside Nod (helper script, playbook, schedule text); see its README.
 
 ## Commands
-- Tests: `bash tests/render-caddy.test.sh`
+- Tests: `bash tests/render-caddy.test.sh`, `bash tests/apply-compose-override.test.sh` and `python -m unittest discover -s leadfinder/tests`
+- Python lint/types/security (lead finder): `ruff check leadfinder`, `mypy --strict leadfinder/leadfinder.py leadfinder/install_into_nod.py` and `bandit -q -r leadfinder -x leadfinder/tests`
 - Lint: `shellcheck deploy/nod-mehz/*.sh deploy/nod-mehz/tests/*.sh tests/*.sh`
 - Secret scan: `gitleaks git --redact` (whole history); `pre-commit run --all-files` runs gitleaks on staged changes, shellcheck and the tests
 - Manifest: regenerate `deploy/nod-mehz/MANIFEST.sha256` after changing any listed file (see CONTRIBUTING.md)

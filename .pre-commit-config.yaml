@@ -14,6 +14,23 @@ repos:
         language: system
         pass_filenames: false
         files: ^(deploy/nod-mehz/(render-caddy\.sh|nod-mehz\.caddy\.template)|tests/render-caddy\.test\.sh)$
+      - id: apply-compose-override-tests
+        name: compose override apply script tests
+        entry: bash tests/apply-compose-override.test.sh
+        language: system
+        pass_filenames: false
+        files: ^(deploy/nod-mehz/apply-compose-override\.sh|tests/apply-compose-override\.test\.sh)$
+      - id: bandit
+        name: bandit (Python security scan, medium and high severity)
+        entry: bandit -q -ll
+        language: system
+        types: [python]
+      - id: leadfinder-tests
+        name: lead finder tests
+        entry: python -m unittest discover -s leadfinder/tests
+        language: system
+        pass_filenames: false
+        files: ^leadfinder/
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.10.0.1
     hooks:

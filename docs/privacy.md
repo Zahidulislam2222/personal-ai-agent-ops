@@ -12,6 +12,8 @@ This page lists what is stored, where it goes, and how long it stays.
 |---|---|---|
 | Conversations, memory, schedules, activity log | PostgreSQL on the server | Until deleted by the owner |
 | Workspace and browser files | Docker volumes on the server | Until deleted |
+| Lead finder working files: public post text, links and poster profile links of the current candidates (`candidates.json`); hashes and dates of sent leads (`seen.json`, no names or post text); project counts per niche (`trends.json`) | Nod's workspace volume (`shared/leadfinder/state/`) | Candidates are replaced every run; sent-lead hashes are kept so a lead is never sent twice |
+| Signed-in LinkedIn and Facebook sessions of the owner (browser profile cookies) | Browser volume (`nod-mehz_browser-data`) | Until the owner signs out or the volume is removed |
 | Stored connections (ChatGPT sign-in, API keys, app connections) | Nod's encrypted vault | Until disconnected |
 | Backups (all of the above plus `.env`) | Server, root-only | 14 nightly copies, older ones deleted automatically |
 | Web server logs | Host (Caddy) | Host log rotation |

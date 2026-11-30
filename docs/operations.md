@@ -34,6 +34,13 @@ networks: pick free `/28` ranges for `compose.mehz.yaml` and record them in your
    `docker compose --file compose.yaml --file compose.mehz.yaml --env-file .env up -d` there. Database
    migrations may not be reversible, so run a manual backup (section 3) before every update.
 
+### Changing `compose.mehz.yaml` on the running server
+
+1. Upload **all** `deploy/nod-mehz/` files with the regenerated `MANIFEST.sha256` to `incoming/` (the script checks every file in the manifest and refuses when one is missing or different).
+2. Pick a quiet time: no scheduled lead-finder run working (start times in `leadfinder/SCHEDULE.md`; a run takes up to 30 minutes) and not during the nightly backup (`nod-mehz-backup.cron`), which stops and starts the server, browser and workspace containers.
+3. In `tmux` (so a dropped connection cannot interrupt it), run `bash /srv/apps/nod-mehz/incoming/apply-compose-override.sh <service>...`, naming the services whose settings change (for the browser memory limit: `browser`). Before anything is changed it verifies the upload, checks that the uploaded file merges with the running release, and refuses if the file also changes a service you did not name. Then it keeps a dated copy of the live file in `shared/` (owner-only), installs the new file and recreates only the named services (`--no-deps`, no build, volumes kept). If the restart fails or the script is interrupted, it puts the previous file back and restarts the services with it. It prints the live file's SHA-256 before and after (compare with the repository) and how to undo.
+4. Check the result in Nod: open a LinkedIn page in a chat and confirm the browser is still signed in. The profile is on the `nod-mehz_browser-data` volume, which the recreate keeps; when the browser was recreated with 4 GB on 30 November the LinkedIn and Facebook sign-ins survived (see [testing.md](testing.md#lead-finder)).
+
 ## 3. Backups
 
 - Automatic: every night at 22:47 server time, `backup-nod-mehz.sh` runs Nod's own `backup.sh`

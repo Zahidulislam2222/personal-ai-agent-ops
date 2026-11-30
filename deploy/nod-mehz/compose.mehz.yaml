@@ -2,12 +2,17 @@
 # Why: this shared VPS has used up Docker's automatic address pools (all 172.17-31/16 and
 # 192.168.x/20 ranges are taken), so Nod's five networks get fixed /28 ranges from the
 # project's registered 10.203.74.0/24 block. CPU caps keep Nod from starving the other apps.
+# The browser gets 4 GB (Nod ships 2 GB): with LinkedIn and Facebook open it stayed at its 2 GB limit, thrashed
+# and was OOM-killed, so pages timed out (measured 2026-11-30, docs/testing.md). memswap_limit equal to the
+# memory limit means no swap.
 # Security settings (cap_drop, read_only, internal networks, docker proxy) are left exactly as n8n ships them.
 services:
   server:
     cpus: 2
   browser:
     cpus: 2
+    mem_limit: 4g
+    memswap_limit: 4g
   workspace:
     cpus: 1.5
   postgres:

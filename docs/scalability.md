@@ -13,7 +13,7 @@ already built or load-tested.
 |---|---|
 | Users | 1 |
 | CPU limits | server 2, browser 2, workspace 1.5, database 1, helpers 0.25 each |
-| Memory limits | server, browser, workspace 2 GB each; database 1 GB |
+| Memory limits | server and workspace 2 GB each; browser 4 GB (raised from Nod's 2 GB because LinkedIn and Facebook pages exhausted it; applied 2026-11-30 with `apply-compose-override.sh`; a run's peak was 2,331 MiB); database 1 GB |
 | Upstream sizing guidance | 2 CPU, 8 GB RAM, 50 GB disk per agent |
 | Model context per call (observed) | 11k–48k input tokens; 4–641 output tokens |
 | Backup model cost per call (observed) | $0.0004–$0.0009 |

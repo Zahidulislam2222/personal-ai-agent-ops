@@ -16,6 +16,7 @@ residual risks are listed at the end.
 | Server token | Full access to the agent's web interface and API |
 | Vault key | Decrypts stored connections (ChatGPT sign-in, API keys, app connections) |
 | Database and volumes | Conversations, memory, schedules, workspace files |
+| Browser profile | The owner's signed-in LinkedIn and Facebook sessions used by the lead finder (read only); anyone who can drive the agent's browser acts as the owner on those sites |
 | Telegram bot token | Lets anyone holding it impersonate the bot |
 | Connected apps | Slack and Gmail act as the owner |
 | The host | Shared with other applications |

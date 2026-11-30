@@ -33,6 +33,9 @@ n8n-workflows/
 n8n-docker/
 n8n Automation Workflows/
 
+# ---- Lead finder run data (public post text, sent-lead memory) ----
+leadfinder/state/
+
 # ---- Personal scratch tests (automated tests in tests/*.test.sh are committed) ----
 tests/manual/
 
