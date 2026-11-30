@@ -1,0 +1,636 @@
+{
+  "_comment": "All changeable lead-finder values. No secrets here. Keyword patterns are regular expressions matched as whole words (case-insensitive). Exchange rates are rough and only used to drop clearly too-small budgets.",
+  "user_agent": "Mozilla/5.0 (compatible; personal-lead-finder/1.0)",
+  "http": {
+    "timeout_seconds": 20,
+    "max_response_bytes": 5000000,
+    "max_redirects": 3,
+    "request_deadline_seconds": 45,
+    "delay_between_requests_seconds": 1.0,
+    "collect_deadline_seconds": 600
+  },
+  "lock": {
+    "_comment": "wait_seconds: how long a command waits for another one. stale_seconds: development machines only (Linux uses an flock). run_stale_seconds: after this a run that never called finish counts as abandoned; keep it shorter than the time between scheduled runs.",
+    "wait_seconds": 30,
+    "stale_seconds": 900,
+    "run_stale_seconds": 5400
+  },
+  "browser": {
+    "_comment": "Browser searches Nod runs each time. max_pages_per_site and max_scroll_screens limit the other sites (Reddit, Craigslist, web search). social_sites are searched with the plan that collect writes to candidates.json: general_queries every run, plus niche_queries_per_run queries of the niches whose turn it is (niche n runs in slot n % runs_per_day; a run's slot is the nearest start of a UTC block of 24/runs_per_day hours, so each scheduled run must fall near a different block start), at most searches_per_site per site (config is rejected if a run would need more). On a social site Nod waits up to page_load_wait_seconds for results, scrolls one screen at a time waiting scroll_wait_seconds, until posts are older than scroll_until_hours (wide_scroll_until_hours when widening) or max_social_scroll_screens is reached, and waits pause_seconds between pages. A Nod turn is stopped after 30 minutes, so collect writes a deadline time_budget_minutes ahead into the plan: Nod stops the browser searches then and goes on to judging. A niche's queries rotate by UTC day, niche_queries_per_run at a time. Queries are written with exact-phrase quotes; a site with exact_phrases false (Facebook, whose search ignores quotes) gets them without the quotes. {query} is replaced by the URL-encoded query. Facebook has no date filter, so its wide_url is the same page scrolled further back.",
+    "max_pages_per_site": 3,
+    "max_scroll_screens": 2,
+    "searches_per_site": 6,
+    "niche_queries_per_run": 1,
+    "runs_per_day": 4,
+    "max_social_scroll_screens": 5,
+    "scroll_until_hours": 24,
+    "wide_scroll_until_hours": 168,
+    "pause_seconds": [
+      10,
+      20
+    ],
+    "page_load_wait_seconds": 10,
+    "time_budget_minutes": 16,
+    "scroll_wait_seconds": [
+      2,
+      3
+    ],
+    "general_queries": [
+      "\"looking for a freelancer\"",
+      "\"looking for a developer\"",
+      "\"need a website\""
+    ],
+    "social_sites": [
+      {
+        "name": "LinkedIn",
+        "url": "https://www.linkedin.com/search/results/content/?keywords={query}&datePosted=%22past-24h%22&sortBy=%22date_posted%22",
+        "wide_url": "https://www.linkedin.com/search/results/content/?keywords={query}&datePosted=%22past-week%22&sortBy=%22date_posted%22",
+        "exact_phrases": true
+      },
+      {
+        "name": "Facebook",
+        "url": "https://www.facebook.com/search/posts/?q={query}",
+        "wide_url": "https://www.facebook.com/search/posts/?q={query}",
+        "exact_phrases": false
+      }
+    ]
+  },
+  "scoring": {
+    "_comment": "Score parts Nod adds up; their maximums must add up to the score maximum (10) in leadfinder.py.",
+    "service_fit": {
+      "automation_or_ai_agents": 4,
+      "websites_or_web_apps": 3,
+      "other_software": 2
+    },
+    "clear_scope_max": 3,
+    "budget_max": 2,
+    "fresh_bonus": 1,
+    "fresh_hours": 24
+  },
+  "windows_hours": [
+    6,
+    24,
+    72,
+    168,
+    336,
+    720,
+    1440,
+    2160
+  ],
+  "min_leads": 2,
+  "max_leads": 5,
+  "max_candidates": 80,
+  "max_candidates_per_source": 25,
+  "max_text_chars": 700,
+  "retention_days": 400,
+  "budget": {
+    "floor_usd_per_hour": 25,
+    "fixed_min_usd": 250,
+    "hours_per_period": {
+      "_comment": "Full-time working hours per period. A browser post paid per day, week, month or year is checked against floor_usd_per_hour with these hours when it says full-time (always, whatever hours it also mentions); otherwise with its stated hours a week, scaled to the period by the same ratio as these values (a month = 160/40 = 4 weeks); otherwise not at all, since part-time pay per month would look too low.",
+      "daily": 8,
+      "weekly": 40,
+      "monthly": 160,
+      "yearly": 1920
+    },
+    "fx_to_usd": {
+      "_as_of": "2026-11-29 (approximate)",
+      "USD": 1.0,
+      "EUR": 1.08,
+      "GBP": 1.27,
+      "AUD": 0.65,
+      "CAD": 0.72,
+      "NZD": 0.6,
+      "SGD": 0.74,
+      "INR": 0.012,
+      "PKR": 0.0036,
+      "BDT": 0.0083,
+      "PHP": 0.017,
+      "HKD": 0.13,
+      "JPY": 0.0067
+    }
+  },
+  "keywords": {
+    "_comment": "drop: the only words that remove a post before Nod judges it: explicit bracket tags freelancers use to advertise. Every other list only adds a signal to the candidate (service_match, looks_like_self_promotion, mentions_unpaid_terms, avoid_topic): word lists used as filters kept dropping real client posts. Signals also decide which candidates fill the limited slots first (service match and no warnings first).",
+    "drop": [
+      "\\[for hire\\]",
+      "\\[offer\\]",
+      "\\[offering\\]",
+      "\\[for-hire\\]"
+    ],
+    "service": [
+      "n8n",
+      "zapier",
+      "make\\.com",
+      "integromat",
+      "automat\\w*",
+      "workflows?",
+      "scenarios?",
+      "zaps?",
+      "ai agents?",
+      "ai (assistant|voice agent|chatbot)s?",
+      "chatbots?",
+      "llms?",
+      "openai",
+      "gpts?",
+      "websites?",
+      "web sites?",
+      "sites?",
+      "web apps?",
+      "webapps?",
+      "apps?",
+      "landing pages?",
+      "e-?commerce",
+      "online stores?",
+      "wordpress",
+      "woocommerce",
+      "shopify",
+      "webflow",
+      "bubble",
+      "next\\.js",
+      "react",
+      "vue(\\.js)?",
+      "node(\\.js)?",
+      "python",
+      "django",
+      "rails",
+      "php",
+      "laravel",
+      "full[- ]?stack",
+      "back[- ]?end",
+      "front[- ]?end",
+      "develop\\w*",
+      "devs?",
+      "engineers?",
+      "programmers?",
+      "coders?",
+      "apis?",
+      "integrat\\w*",
+      "crm",
+      "airtable",
+      "hubspot",
+      "scrapers?",
+      "scraping",
+      "saas",
+      "mvp",
+      "software"
+    ],
+    "offer": [
+      "hire me",
+      "for hire",
+      "available for (work|hire|new projects)",
+      "open to (new )?(opportunities|projects|work)",
+      "taking on (\\d+ )?(new )?(\\w+ )?(projects|clients)",
+      "accepting (new )?(clients|projects)",
+      "lf (work|agency|clients|projects|gigs?)",
+      "looking for work",
+      "looking for (small |new )?(\\w+ ){0,2}(clients|projects|opportunities|gigs?)",
+      "seeking (work|clients|projects)",
+      "i (build|will build|create|offer|can build)",
+      "offering (my|our) services",
+      "my portfolio",
+      "dm me"
+    ],
+    "unpaid_terms": [
+      "unpaid",
+      "no pay(ment)?",
+      "equity[- ](only|based)",
+      "commission[- ]only",
+      "rev(enue)?[- ]share",
+      "volunteer",
+      "for free",
+      "free (help|work)"
+    ],
+    "avoid_topics": [
+      "crypto pump",
+      "airdrop",
+      "forex signals",
+      "adult content",
+      "onlyfans",
+      "casino",
+      "gambling",
+      "(do|write|complete|finish) (my|our) (homework|assignment|essay)",
+      "alcohol\\w*",
+      "liquor",
+      "brew(ery|eries|pubs?)",
+      "distiller(y|ies)",
+      "wine(s|ry|ries)?",
+      "beers?",
+      "spirits",
+      "tobacco",
+      "cigar(ette)?s?",
+      "vap(e|es|ing)",
+      "e-?cig\\w*",
+      "bets?",
+      "betting",
+      "sportsbooks?",
+      "lotter(y|ies)",
+      "porn\\w*",
+      "adult entertainment",
+      "escorts?",
+      "(night|strip) ?clubs?",
+      "weapons?",
+      "firearms?",
+      "guns?",
+      "ammunition",
+      "arms deal\\w*",
+      "defen[cs]e contractors?",
+      "pork",
+      "hedge funds?",
+      "investment bank\\w*",
+      "payday loans?",
+      "interest[- ]based (loans?|lending|finance)",
+      "reinsurance",
+      "conventional (banking|finance|insurance)"
+    ]
+  },
+  "sources": {
+    "freelancer": {
+      "_comment": "Off since 30 November: the owner only wants sources where applying is free (Freelancer gives about 6 free bids a month). The code still supports it; set enabled to true to use it again.",
+      "enabled": false,
+      "endpoint": "https://www.freelancer.com/api/projects/0.1/projects/active/",
+      "project_url_base": "https://www.freelancer.com/projects/",
+      "queries": [
+        "n8n",
+        "zapier",
+        "make.com",
+        "automation",
+        "workflow",
+        "website",
+        "web app",
+        "wordpress",
+        "ai agent",
+        "chatbot",
+        "shopify",
+        "webflow"
+      ],
+      "limit_per_query": 50
+    },
+    "discourse": {
+      "enabled": true,
+      "forums": [
+        {
+          "name": "n8n forum jobs",
+          "url": "https://community.n8n.io/c/jobs/13.json",
+          "base": "https://community.n8n.io"
+        },
+        {
+          "name": "Make forum hire a pro",
+          "url": "https://community.make.com/c/hire-a-pro/50.json",
+          "base": "https://community.make.com"
+        },
+        {
+          "name": "Bubble forum jobs",
+          "url": "https://forum.bubble.io/c/jobs-freelance/13.json",
+          "base": "https://forum.bubble.io"
+        }
+      ]
+    },
+    "hackernews": {
+      "enabled": true,
+      "endpoint": "https://hn.algolia.com/api/v1/search_by_date",
+      "query": "\"SEEKING FREELANCER\"",
+      "must_start_with": "SEEKING FREELANCER",
+      "item_url_base": "https://news.ycombinator.com/item?id=",
+      "hits": 50
+    },
+    "rss": {
+      "enabled": true,
+      "feeds": [
+        {
+          "name": "WordPress jobs",
+          "url": "https://jobs.wordpress.net/feed/"
+        }
+      ],
+      "max_items_per_feed": 200
+    },
+    "himalayas": {
+      "enabled": true,
+      "endpoint": "https://himalayas.app/jobs/api",
+      "limit": 20,
+      "keep_employment_types": [
+        "contractor",
+        "freelance",
+        "part-time",
+        "temporary"
+      ]
+    }
+  },
+  "text_key_retention_days": 120,
+  "_niches_comment": "The owner's niches (all 9 skill areas of the portfolio). match: words that tag a post with the niche (whole words); a niche match also counts as a service match. browser_queries: what Nod searches on LinkedIn and Facebook when it is the niche's turn (every day). deep_queries and count_query: Freelancer only (daily deep search and trends), unused while Freelancer is off.",
+  "niches": [
+    {
+      "key": "automation",
+      "name": "Automation (n8n, Make, Zapier)",
+      "match": [
+        "n8n",
+        "make\\.com",
+        "zapier",
+        "integromat",
+        "pipedream",
+        "automat\\w*",
+        "workflows?",
+        "airtable",
+        "google apps script"
+      ],
+      "deep_queries": [
+        "n8n workflow",
+        "make.com scenario",
+        "zapier integration",
+        "airtable automation",
+        "google sheets automation",
+        "webhook automation"
+      ],
+      "browser_queries": [
+        "\"looking for\" n8n developer",
+        "\"looking for\" automation expert"
+      ],
+      "count_query": "automation"
+    },
+    {
+      "key": "ai-agents",
+      "name": "AI agents and chatbots (RAG, WhatsApp, voice)",
+      "match": [
+        "ai agents?",
+        "chat ?bots?",
+        "llms?",
+        "gpt\\w*",
+        "openai",
+        "claude (api|code)",
+        "anthropic",
+        "rag",
+        "langchain",
+        "langgraph",
+        "vector (db|database|search)",
+        "embeddings?",
+        "voice (agents?|ai|bots?)",
+        "whatsapp bots?",
+        "dialogflow",
+        "mcp"
+      ],
+      "deep_queries": [
+        "rag chatbot",
+        "langchain",
+        "whatsapp chatbot",
+        "voice agent",
+        "openai assistant",
+        "llm integration",
+        "ai agent automation"
+      ],
+      "browser_queries": [
+        "\"looking for\" AI agent developer",
+        "\"looking for\" chatbot developer"
+      ],
+      "count_query": "ai agent"
+    },
+    {
+      "key": "shopify",
+      "name": "Shopify (themes, apps, Hydrogen)",
+      "match": [
+        "shopify",
+        "shopify plus",
+        "(shopify )?liquid (themes?|templates?|code)",
+        "shopify hydrogen",
+        "hydrogen (storefronts?|framework)",
+        "metafields?",
+        "metaobjects?"
+      ],
+      "deep_queries": [
+        "shopify app",
+        "shopify hydrogen",
+        "shopify functions",
+        "shopify theme customization",
+        "shopify plus",
+        "headless shopify"
+      ],
+      "browser_queries": [
+        "\"looking for\" shopify developer",
+        "\"need a\" shopify expert"
+      ],
+      "count_query": "shopify"
+    },
+    {
+      "key": "wordpress",
+      "name": "WordPress, WooCommerce, speed and accessibility",
+      "match": [
+        "wordpress",
+        "woocommerce",
+        "elementor",
+        "divi",
+        "wp",
+        "gutenberg",
+        "page ?speed",
+        "core web vitals",
+        "wcag",
+        "ada (compliance|compliant)",
+        "(web|website|site|digital) accessibility",
+        "accessibility (audits?|fix\\w*|compliance|issues?|remediation)"
+      ],
+      "deep_queries": [
+        "woocommerce",
+        "wordpress speed optimization",
+        "core web vitals",
+        "wcag accessibility",
+        "ada compliance website",
+        "wordpress plugin development",
+        "headless wordpress"
+      ],
+      "browser_queries": [
+        "\"looking for\" wordpress developer",
+        "\"need a\" web developer"
+      ],
+      "count_query": "wordpress"
+    },
+    {
+      "key": "fullstack",
+      "name": "Full-stack web apps (React, Next.js, Node, FastAPI)",
+      "match": [
+        "react",
+        "next\\.?js",
+        "node(\\.?js)?",
+        "express\\.?js",
+        "typescript",
+        "fastapi",
+        "(python )?flask (apps?|apis?|backend)",
+        "saas",
+        "mvp",
+        "web ?apps?",
+        "full[- ]?stack",
+        "supabase",
+        "postgres\\w*",
+        "mongodb",
+        "graphql",
+        "stripe"
+      ],
+      "deep_queries": [
+        "next.js",
+        "react typescript",
+        "fastapi",
+        "supabase",
+        "stripe integration",
+        "saas mvp",
+        "node.js api"
+      ],
+      "browser_queries": [
+        "\"looking for\" full stack developer",
+        "\"looking for\" web app developer"
+      ],
+      "count_query": "react"
+    },
+    {
+      "key": "cloud-devops",
+      "name": "Cloud and DevOps (AWS, GCP, Terraform, Docker)",
+      "match": [
+        "aws",
+        "amazon web services",
+        "gcp",
+        "google cloud",
+        "(microsoft )?azure (cloud|functions?|devops|openai|ad|vms?|app service)",
+        "microsoft azure",
+        "terraform",
+        "docker",
+        "kubernetes",
+        "k8s",
+        "devops",
+        "ci/cd",
+        "github actions",
+        "cloudflare",
+        "nginx",
+        "vps",
+        "serverless",
+        "lambda"
+      ],
+      "deep_queries": [
+        "terraform",
+        "aws lambda",
+        "docker deployment",
+        "kubernetes",
+        "github actions",
+        "cloudflare",
+        "devops"
+      ],
+      "browser_queries": [
+        "\"looking for\" devops freelancer",
+        "\"looking for\" AWS expert"
+      ],
+      "count_query": "aws"
+    },
+    {
+      "key": "integrations",
+      "name": "APIs, CRM, backend and data integrations",
+      "match": [
+        "api integrations?",
+        "rest apis?",
+        "webhooks?",
+        "crm",
+        "hubspot",
+        "go ?high ?level",
+        "zoho",
+        "pipedrive",
+        "salesforce",
+        "twilio",
+        "mailgun",
+        "sendgrid",
+        "scrap(er|ers|ing)",
+        "data pipelines?",
+        "etl",
+        "postgres(ql)?",
+        "database (design|migrations?)",
+        "backend apis?"
+      ],
+      "deep_queries": [
+        "api integration",
+        "crm integration",
+        "hubspot integration",
+        "gohighlevel",
+        "web scraping",
+        "twilio",
+        "webhook integration"
+      ],
+      "browser_queries": [
+        "\"looking for\" CRM developer",
+        "\"looking for\" API integration developer"
+      ],
+      "count_query": "api integration"
+    },
+    {
+      "key": "security",
+      "name": "Website security and incident response",
+      "match": [
+        "(websites?|sites?|wordpress|stores?|servers?) (was |got |has been |is )?hacked",
+        "hacked (websites?|sites?|wordpress)",
+        "malware",
+        "incident response",
+        "security audits?",
+        "penetration test(s|ing)?",
+        "pen ?tests?",
+        "(security|website|wordpress|plugin) vulnerabilit(y|ies)",
+        "vulnerabilit(y|ies) (scans?|assessments?|fix(es)?)",
+        "cyber ?security",
+        "owasp",
+        "soc ?2"
+      ],
+      "deep_queries": [
+        "website hacked",
+        "malware removal",
+        "security audit",
+        "penetration testing",
+        "incident response"
+      ],
+      "browser_queries": [
+        "\"website hacked\" help",
+        "\"looking for\" cyber security expert"
+      ],
+      "count_query": "security audit"
+    },
+    {
+      "key": "healthcare",
+      "name": "Healthcare software and compliance (HIPAA)",
+      "match": [
+        "hipaa",
+        "ehr",
+        "emr",
+        "fhir",
+        "hl7",
+        "telehealth",
+        "telemedicine",
+        "patient portals?",
+        "healthcare (apps?|software|platforms?|websites?)",
+        "medical (apps?|software|websites?)"
+      ],
+      "deep_queries": [
+        "hipaa",
+        "healthcare app",
+        "telehealth",
+        "ehr integration",
+        "fhir"
+      ],
+      "browser_queries": [
+        "\"looking for\" HIPAA developer",
+        "\"looking for\" healthcare software developer"
+      ],
+      "count_query": "hipaa"
+    }
+  ],
+  "rotation": {
+    "_comment": "Once per UTC day, the first collect at or after utc_hour_from runs a deep search for one niche; the niche follows the date, so each niche gets one day in turn. utc_hour_from must not be later than the last scheduled run of the UTC day (SCHEDULE.md), or the deep search never runs. If Freelancer fails, the next run that day tries again. Off while Freelancer is off: the deep search and trends only search Freelancer.",
+    "enabled": false,
+    "utc_hour_from": 0
+  },
+  "competition": {
+    "_comment": "Freelancer bids so far. quiet: at most quiet_max_bids; busy: at least busy_min_bids. Set from live data on 2026-11-30 (278 projects: 25% had at most 32 bids, median 81, 25% had 191 or more); recheck with trends.json. select adds quiet_bonus to a quiet lead's score and subtracts busy_penalty from a busy one when ranking (the judge's score itself is unchanged).",
+    "quiet_max_bids": 30,
+    "busy_min_bids": 150,
+    "quiet_bonus": 1,
+    "busy_penalty": 1
+  },
+  "trends": {
+    "_comment": "Counted on the deep-search run, so trends need rotation enabled: one Freelancer count per niche for the last window_days, kept keep_days to compare with the window before; median bids per niche from bid counts seen in the last bid_keep_days (project id hashes, posted day, niche keys and bid count only, at most max_bid_posts); a median needs min_bid_samples.",
+    "enabled": false,
+    "window_days": 7,
+    "keep_days": 60,
+    "bid_keep_days": 8,
+    "max_bid_posts": 10000,
+    "min_bid_samples": 5
+  }
+}

@@ -2,6 +2,36 @@
 
 All notable changes to this repository. Dates are UTC.
 
+## [Unreleased]
+
+### Added
+- Lead finder (`leadfinder/`, [docs/lead-finder.md](docs/lead-finder.md)): a Nod schedule every 6 hours that
+  collects free job sources (forums, Hacker News, RSS, Himalayas; Freelancer.com supported but switched off),
+  searches LinkedIn and Facebook in Nod's signed-in browser, judges posts against the owner's skill areas, price
+  floor and scam rules, and sends up to 5 new client leads to Telegram and Slack. A stdlib Python helper does
+  every checkable step (dedupe, time windows, run lock, 16-minute browser deadline, judged-title check, budget
+  floor, report text); `PLAYBOOK.md` and `SCHEDULE.md` instruct the model; `install_into_nod.py` uploads the files
+  and proves SHA-256 parity. 272 unit tests, a hand-run mutation check (187 broken versions, all caught), ruff,
+  mypy --strict and bandit in CI and pre-commit.
+
+### Changed
+- Nod's browser container gets a 4 GB memory limit (Nod ships 2 GB, which LinkedIn and Facebook pages exhausted)
+  and `apply-compose-override.sh` applies a changed `compose.mehz.yaml` to the running release, recreating only
+  the named services, refusing changes to services not named and restoring the previous file on failure or
+  interruption (39 automated checks).
+- Lead finder: posts read in the browser carry their stated pay (`budget`, any currency, per hour, day, week,
+  month or year, or fixed, with `full_time` or the stated hours a week for pay per period). `add` converts it with
+  `budget.fx_to_usd` (and `budget.hours_per_period` for full-time pay), drops pay below the floor, keeps posts
+  whose budget it cannot read, and the report prints the pay. Report budget lines now name the unit for every
+  source, Freelancer included ("USD 100-250 fixed", "USD 30 per hour"), and print plain digits. The playbook
+  treats full-time salaried "contract" roles as jobs, tells Nod to save every short client request a search
+  shows and not to cut searches short before the deadline. Found by live run 4 (2026-11-30), which delivered a
+  full-time BDT salary as "budget not stated" and skipped fresh one-line Facebook requests.
+- Lead finder playbook and docs use neutral wording for topics the owner does not take on and for a site that
+  shows a check (skip it for that run); lead finder test files are named after what they test; docs gain the
+  "Partly verified" and "Off" status labels, a status column for the acceptance criteria, and lead finder
+  entries in the privacy data inventory and the security assets.
+
 ## [1.0.0] — 2026-11-28
 
 ### Added

@@ -35,7 +35,7 @@ app connectors and hosting act as processors or independent services under their
 | OpenRouter and model hosts | Provider terms and data policies per model |
 | Telegram | Bot terms; no unsolicited bulk messaging |
 | Slack | API terms; the agent acts as the owner |
-| LinkedIn and similar sites | Terms generally forbid automated scraping; do not instruct the agent to scrape them |
+| LinkedIn, Facebook and similar sites | The lead finder only opens search pages in the owner's own signed-in browser and reads them at a person's pace; it never posts, applies, messages, likes or follows, and it skips a site that shows a check or a block |
 
 ## Operator checklist before using the agent for outreach
 

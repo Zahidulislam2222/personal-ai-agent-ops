@@ -63,7 +63,7 @@ case "${1:-}" in
   test)
     remove_all; guard; add_counters
     start=$(bytes)
-    echo "$(date '+%H:%M:%S') ARMED. Tell Claude 'armed' - the test task can be sent now (waiting up to $((ARM_TIMEOUT/60)) min)."
+    echo "$(date '+%H:%M:%S') ARMED. The test task can be sent now (waiting up to $((ARM_TIMEOUT/60)) min)."
     seen=0
     for ((i = 0; i < ARM_TIMEOUT; i += 2)); do
       sleep 2

@@ -1,0 +1,13 @@
+# Python lint settings for leadfinder/ (the rest of the repository is shell).
+target-version = "py311"
+line-length = 130
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "BLE", "SIM", "S", "I", "FURB", "RUF"]
+
+[lint.per-file-ignores]
+# Tests use assert-style unittest helpers and import the modules after adjusting sys.path.
+"leadfinder/tests/*" = ["S101", "E402"]
+# The mutation list holds exact source snippets (with their indentation) that must match leadfinder.py verbatim;
+# wrapping them would hide what each mutant changes.
+"leadfinder/tests/mutation_check.py" = ["S101", "E402", "E501"]

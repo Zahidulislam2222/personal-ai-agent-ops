@@ -14,7 +14,11 @@ Every capability is labelled with one of these words. Nothing is presented as do
 | Label | Meaning |
 |---|---|
 | **Verified** | Executed and checked on the live system; evidence in [testing.md](testing.md) |
-| **Implemented** | In place and running, but not yet exercised by a dedicated test |
+| **Implemented** | In place and running, but not yet checked on the live system (unit tests may exist) |
+| **Built** | Code and tests exist in this repository and pass, but it is not deployed to the live system yet |
+| **Failed** | Run on the live system and did not work; the reason and the fix are in [testing.md](testing.md) |
+| **Partly verified** | Run on the live system; the parts that worked and the parts that failed or were not checked are named in the row |
+| **Off** | Switched off on purpose by the owner; the code is kept and one setting turns it back on |
 | **Target** | A measurable objective with a measurement in place or planned |
 | **Roadmap** | Designed, not built. Listed in [roadmap.md](roadmap.md) with entry criteria |
 
@@ -25,6 +29,7 @@ Every capability is labelled with one of these words. Nothing is presented as do
 | [architecture.md](architecture.md) | Components, network boundaries, data flow, deployment layout |
 | [model-fallback.md](model-fallback.md) | Primary/backup model behaviour from the Nod source, measured switch time |
 | [integrations.md](integrations.md) | Telegram, Slack and Gmail: what the agent may do and what it asks first |
+| [lead-finder.md](lead-finder.md) | Client project leads every 6 hours: sources, filtering, de-duplication, delivery |
 | [security.md](security.md) | Threat model, controls, residual risks |
 | [privacy.md](privacy.md) | Data inventory, processors, retention, deletion |
 | [legal-readiness.md](legal-readiness.md) | US and EU laws that can apply, and what an operator must do |
