@@ -193,8 +193,6 @@ MUTANTS: dict[str, tuple[str, str]] = {
     "browser budget never read": ("browser_budget(cfg, raw.get(\"budget\"))", "browser_budget(cfg, None)"),
     "pay per period never checked": ("        if b.get(\"type\") in PERIOD_TYPES and b.get(\"hours\") and usd /", "        if False and usd /"),
     "period pay checked without hours": ("in PERIOD_TYPES and b.get(\"hours\") and usd / b[\"hours\"] <", "in PERIOD_TYPES and usd / (b.get(\"hours\") or 160) <"),
-    "full-time hours not used": ("        if full_time:\n            hours = full[kind]", "        if False:\n            hours = full[kind]"),
-    "stated hours beat full-time": ("        if full_time:\n            hours = full[kind]\n        elif weekly is not None:", "        if weekly is not None:\n            hours = weekly * full[kind] / full[\"weekly\"]\n        elif full_time:"),
     "weekly hours not scaled to the period": ("            hours = weekly * full[kind] / full[\"weekly\"]", "            hours = weekly"),
     "period fields read for fixed pay": ("    if kind in PERIOD_TYPES:\n        full = cfg", "    if True:\n        full = cfg"),
     "range bottom decides": ("\"max_usd\": budget_usd(cfg, high if high is not None else low, code)}", "\"max_usd\": budget_usd(cfg, low if low is not None else high, code)}"),
@@ -227,6 +225,19 @@ MUTANTS: dict[str, tuple[str, str]] = {
     "rates not given to the judge": ("            \"fx_to_usd\": {k: v for k, v in cfg[\"budget\"][\"fx_to_usd\"].items() if not k.startswith(\"_\")},\n", ""),
     "period hours not validated": ("    if (not isinstance(hours, dict) or {k for k in hours if not k.startswith(\"_\")} != set(PERIOD_TYPES)", "    if (not isinstance(hours, dict)"),
     "zero hours accepted": ("                   or hours[p] <= 0 for p in PERIOD_TYPES)):", "                   or hours[p] < 0 for p in PERIOD_TYPES)):"),
+    # owner feedback, 1 December 2026: full-time roles, filled titles, outside-stack, staffing and filled signals
+    "full-time title kept": ('if cfg["_full_time_re"].search(title) and not cfg["_full_time_exceptions_re"].search(title):', 'if False:'),
+    "full-time exceptions lost": ('if cfg["_full_time_re"].search(title) and not cfg["_full_time_exceptions_re"].search(title):', 'if cfg["_full_time_re"].search(title):'),
+    "filled title kept": ('    if cfg["_closed_title_re"].search(title):', '    if False:'),
+    "closed title matched as whole words": ('cfg["_closed_title_re"] = re.compile("|".join(f"(?:{p})" for p in keywords["closed_title"]), re.IGNORECASE)', 'cfg["_closed_title_re"] = re.compile(r"\b(filled|closed|hired)\b", re.IGNORECASE)'),
+    "full-time signal never set": ('item["mentions_full_time"] = bool(', 'item["mentions_full_time"] = False and bool('),
+    "outside-stack signal never set": ('item["outside_stack"] = bool(', 'item["outside_stack"] = False and bool('),
+    "staffing signal never set": ('item["staffing_contract"] = bool(', 'item["staffing_contract"] = False and bool('),
+    "filled signal never set": ('item["marked_filled"] = bool(', 'item["marked_filled"] = False and bool('),
+    "new signals do not rank down": ('WARNING_SIGNALS = SIGNALS[1:]', 'WARNING_SIGNALS = SIGNALS[1:4]'),
+    "full-time budget kept": ('reason = "full-time role" if says_full_time(raw.get("budget")) else drop_reason(cfg, item, now)', 'reason = drop_reason(cfg, item, now)'),
+    "full-time flag only as boolean": ('        return flag.strip().lower() in ("true", "yes", "y", "1", "full-time", "full time")', '        return False'),
+    "full-time flag 1 ignored": ('    return flag is True or (type(flag) is int and flag == 1)', '    return flag is True'),
 }
 
 

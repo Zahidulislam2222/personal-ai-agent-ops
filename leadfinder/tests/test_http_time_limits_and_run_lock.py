@@ -243,7 +243,7 @@ class SmallFixTests(Base):
 
     def test_text_retention_must_cover_the_largest_window(self):
         raw = json.loads((HERE.parent / "config.json").read_text(encoding="utf-8"))
-        raw["text_key_retention_days"] = 30
+        raw["text_key_retention_days"] = 14
         with self.assertRaisesRegex(lf.InputError, "text_key_retention_days"):
             lf.load_config(self.write("bad.json", raw))
 

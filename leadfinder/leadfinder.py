@@ -187,11 +187,16 @@ def load_config(path: Path) -> dict[str, Any]:
     keywords = cfg.get("keywords")
     if not isinstance(keywords, dict):
         raise InputError("config needs a keywords object")
-    for name in ("drop", "service", "offer", "unpaid_terms", "avoid_topics"):
+    for name in ("drop", "service", "offer", "unpaid_terms", "avoid_topics", "full_time", "full_time_exceptions", "closed_title",
+                 "filled", "outside_stack", "staffing"):
         patterns = keywords.get(name)
         if not isinstance(patterns, list) or not patterns:
             raise InputError(f"keywords.{name} must be a non-empty list of patterns")
         cfg[f"_{name}_re"] = whole_words(patterns)
+    try:  # closed_title patterns carry their own anchors and brackets ("[Filled]", "... - closed"), so no word edges
+        cfg["_closed_title_re"] = re.compile("|".join(f"(?:{p})" for p in keywords["closed_title"]), re.IGNORECASE)
+    except (re.error, TypeError) as exc:
+        raise InputError(f"bad keyword pattern: {exc}") from exc
     try:  # a tag counts only where advertisers put it: at the start of the title ("[For Hire]React dev" too)
         cfg["_drop_re"] = re.compile(r"^\s*(?:" + "|".join(f"(?:{p})" for p in keywords["drop"]) + ")", re.IGNORECASE)
     except re.error as exc:
@@ -545,14 +550,26 @@ def _names_pay(raw: Any) -> bool:
     return bool(raw) and not isinstance(raw, bool)
 
 
+def says_full_time(raw: Any) -> bool:
+    """True when a browser post's budget marks the work full-time, however the flag is written (true, 1, "true",
+    "yes") and whatever else in the budget is unusable: the owner takes no full-time roles."""
+    if not isinstance(raw, dict):
+        return False
+    flag = raw.get("full_time")
+    if isinstance(flag, str):
+        return flag.strip().lower() in ("true", "yes", "y", "1", "full-time", "full time")
+    return flag is True or (type(flag) is int and flag == 1)
+
+
 def browser_budget(cfg: dict[str, Any], raw: Any) -> tuple[dict[str, Any] | None, str | None]:
     """A browser post's stated pay as (budget, None), (None, None) when it names none, or (None, why) when unusable.
 
-    Pay per day, week, month or year gets the working `hours` of that period, used to check the hourly floor:
-    full-time hours (budget.hours_per_period) when the post says full-time, whatever else it says; otherwise the
-    post's own hours a week scaled to the period; otherwise None and the floor is not applied, because a
-    part-time monthly retainer would look far too cheap at full-time hours. hours_per_week and full_time are
-    read only for pay per period, so a stray value never spoils an hourly or fixed budget."""
+    A budget that marks the work full-time is dropped as a job before this matters (says_full_time, owner
+    feedback 1 December 2026). Pay per day, week, month or year gets the working `hours` of that period, used to
+    check the hourly floor: the post's own hours a week scaled to the period (budget.hours_per_period); otherwise
+    None and the floor is not applied, because a part-time monthly retainer would look far too cheap at full-time
+    hours. hours_per_week and full_time are read only for pay per period, so a stray value never spoils an hourly
+    or fixed budget."""
     if not _names_pay(raw):
         return None, None
     if not isinstance(raw, dict):
@@ -579,9 +596,7 @@ def browser_budget(cfg: dict[str, Any], raw: Any) -> tuple[dict[str, Any] | None
             return None, "full_time must be true or false"
         if weekly is not None and not (_amount(weekly) and weekly <= HOURS_IN_WEEK):
             return None, f"hours_per_week must be a number above 0 and at most {HOURS_IN_WEEK}"
-        if full_time:
-            hours = full[kind]
-        elif weekly is not None:
+        if weekly is not None:  # pay marked full_time is dropped in drop_reason, so its hours never matter
             hours = weekly * full[kind] / full["weekly"]  # same share of the period as full-time hours
     code = currency.upper()
     return {"type": kind, "min": low, "max": high, "currency": code, "hours": hours,
@@ -826,6 +841,11 @@ def drop_reason(cfg: dict[str, Any], item: dict[str, Any], now: float) -> str | 
         return "older than the largest window"
     if cfg["_drop_re"].match(item["title"]):  # the title only: a client body may say "no [For Hire] replies"
         return "for-hire or offer tag"
+    title = item["title"]
+    if cfg["_full_time_re"].search(title) and not cfg["_full_time_exceptions_re"].search(title):  # owner: no full-time jobs
+        return "full-time role"
+    if cfg["_closed_title_re"].search(title):
+        return "marked filled or closed"
     b = item.get("budget") or {}
     usd = b.get("max_usd")
     if usd is not None:
@@ -839,7 +859,9 @@ def drop_reason(cfg: dict[str, Any], item: dict[str, Any], now: float) -> str | 
     return None
 
 
-SIGNALS = ("service_match", "looks_like_self_promotion", "mentions_unpaid_terms", "avoid_topic")
+SIGNALS = ("service_match", "looks_like_self_promotion", "mentions_unpaid_terms", "avoid_topic", "mentions_full_time",
+           "outside_stack", "staffing_contract", "marked_filled")
+WARNING_SIGNALS = SIGNALS[1:]  # every signal except service_match counts against a candidate when slots are filled
 
 
 def add_signals(cfg: dict[str, Any], item: dict[str, Any]) -> dict[str, Any]:
@@ -853,6 +875,10 @@ def add_signals(cfg: dict[str, Any], item: dict[str, Any]) -> dict[str, Any]:
     item["looks_like_self_promotion"] = bool(cfg["_offer_re"].search(blob))
     item["mentions_unpaid_terms"] = bool(cfg["_unpaid_terms_re"].search(blob))
     item["avoid_topic"] = bool(cfg["_avoid_topics_re"].search(blob))
+    item["mentions_full_time"] = bool(cfg["_full_time_re"].search(blob))
+    item["outside_stack"] = bool(cfg["_outside_stack_re"].search(blob))
+    item["staffing_contract"] = bool(cfg["_staffing_re"].search(blob))
+    item["marked_filled"] = bool(cfg["_filled_re"].search(blob))
     return item
 
 
@@ -1203,7 +1229,7 @@ def fair_share(items: list[dict[str, Any]], per_source: int, total: int, today: 
         return next((n for n, hours in enumerate(windows or []) if age <= hours), len(windows or []))
 
     def priority(i: dict[str, Any]) -> tuple[bool, int, int, bool, int, float]:
-        warnings = sum(bool(i.get(k)) for k in ("looks_like_self_promotion", "mentions_unpaid_terms", "avoid_topic"))
+        warnings = sum(bool(i.get(k)) for k in WARNING_SIGNALS)
         in_niche = today is not None and today in (i.get("niches") or [])
         return (not i.get("service_match", True), warnings, window(i["age_hours"]), not in_niche,
                 COMPETITION_RANK.get(str(i.get("competition")), 1), i["age_hours"])
@@ -1427,7 +1453,7 @@ def cmd_add(cfg: dict[str, Any], state: State, input_path: Path, now: float) -> 
             item["poster_link"] = True
         if budget_problem:  # the post names pay that could not be read: never report it as "not stated"
             item["budget_unreadable"] = True
-        reason = drop_reason(cfg, item, now)
+        reason = "full-time role" if says_full_time(raw.get("budget")) else drop_reason(cfg, item, now)
         if reason:
             results.append({"url": raw["url"], "result": f"dropped: {reason}"})
             continue

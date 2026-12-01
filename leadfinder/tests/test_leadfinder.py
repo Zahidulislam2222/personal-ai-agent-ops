@@ -89,7 +89,6 @@ def routes(c, **override):
             {**topic(13, "Looking to hire an n8n expert", 4), "closed": True},
         ]}},
         c["sources"]["discourse"]["forums"][1]["url"]: {"topic_list": {"topics": []}},
-        c["sources"]["discourse"]["forums"][2]["url"]: {"topic_list": {"topics": []}},
         c["sources"]["hackernews"]["endpoint"]: {"hits": [
             {"objectID": "900", "created_at_i": int(NOW - 200 * HOUR),
              "comment_text": "SEEKING FREELANCER | React web app | Remote<p>We need a full-stack developer."},
@@ -384,9 +383,9 @@ class SelectTests(Base):  # A6
         self.assertFalse(out["shortfall"])
 
     def test_widens_until_two_found(self):
-        self.candidates_at([2, 400, 600])
+        self.candidates_at([2, 200, 300])
         out = lf.cmd_select(self.cfg, self.state, self.judged([("t:0", 5), ("t:1", 5), ("t:2", 5)]))
-        self.assertEqual(out["window"], "720h")
+        self.assertEqual(out["window"], "336h")
         self.assertEqual(len(out["selected_ids"]), 3)
 
     def test_caps_at_max_leads_best_score_first(self):
@@ -409,16 +408,16 @@ class SelectTests(Base):  # A6
         self.assertEqual(out["selected_ids"], ["t:0"])
 
     def test_report_written_with_leads_window_and_sources(self):
-        self.candidates_at([2, 400, 600])
+        self.candidates_at([2, 200, 300])
         sources = {"freelancer": {"status": "ok"}, "hackernews": {"status": "error", "error": "HTTP 503"}}
         self.state.save_candidates({**self.state.candidates(), "sources": sources})
         notes = ["Skipped: LinkedIn (needs sign-in)"]
         out = lf.cmd_select(self.cfg, self.state, self.judged([("t:0", 5), ("t:1", 4)]), notes)
         report = (self.dir / "state" / "report.txt").read_text(encoding="utf-8")
         self.assertEqual(report, out["report"])
-        self.assertTrue(report.startswith("Lead finder: 2 new leads (widened to 30 days)"))
+        self.assertTrue(report.startswith("Lead finder: 2 new leads (widened to 14 days)"))
         self.assertIn("https://t.example/0", report)
-        self.assertIn("posted 17 days ago | Budget: not stated", report)
+        self.assertIn("posted 8 days ago | Budget: not stated", report)
         self.assertIn("Checked: freelancer", report)
         self.assertIn("Failed: hackernews (HTTP 503)", report)
         self.assertIn("Skipped: LinkedIn (needs sign-in)", report)
