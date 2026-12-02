@@ -198,6 +198,16 @@ contracts and filled roles count as not hiring (rule 1) and not open (rule 5). D
 other reason than the rules above: a short post, an unstated budget or a long-term client contract is
 fine.
 
+A candidate marked `carried_over` was selected by an earlier run that could not deliver it; its earlier
+judgment is in `carried_judgments` and `select` uses it, so you need not judge it again; it is kept whatever
+this run's time window. Judge it again only when you would now score it differently (a higher new score replaces
+the old one) or it now breaks a rule above (the post says the role is filled, for example): then write it to
+`judged.json` with `"score": 0` and its own title, and `select` leaves it out and lists it in `rejected_ids`.
+
+**Commands.** Type each leadfinder command exactly as the schedule instruction writes it. If a command
+prints `ignored_arguments`, it ran, but you added words it does not take: leave them out next time. A
+misspelt option (`--notes` for `--note`) still fails: fix it and run the command again.
+
 Candidates also carry `niches` (which of the owner's niches the words match) and, for Freelancer, `bids`
 (bids so far) with `competition` (`quiet`, `normal`, `busy` or `unknown`). Do not change your score for them:
 `select` already ranks quiet projects up and busy ones down.

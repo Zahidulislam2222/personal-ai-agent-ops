@@ -1102,8 +1102,27 @@ class State:
                     best[j["id"]] = j
         self._write(self.dir / "judged-run.json", {"run": run_id, "judged": list(best.values()), "notes": notes})
 
-    def save_selection(self, run_id: str, ids: list[str]) -> None:
-        self._write(self.dir / "selection.json", {"run": run_id, "ids": ids})
+    def save_selection(self, run_id: str, ids: list[str], leads: list[dict[str, Any]] | None = None) -> None:
+        """The leads of this run's last select, with their judgments, until mark-sent records them."""
+        self._write(self.dir / "selection.json",
+                    {"run": run_id, "ids": ids, "leads": [carry_record(lead) for lead in leads or []], "marked": False})
+
+    def mark_selection_sent(self, run_id: str) -> None:
+        data = self._read(self.dir / "selection.json", None)
+        if isinstance(data, dict) and data.get("run") == run_id:
+            self._write(self.dir / "selection.json", {**data, "marked": True})
+
+    def undelivered(self) -> list[dict[str, Any]]:
+        """Leads a run selected but never marked as sent (its mark-sent failed, or it was stopped): the next run
+        offers them again, so a mistyped command can delay a lead but not lose it. Per-run scratch like
+        judged-run.json: a missing, damaged or older-format file counts as none."""
+        try:
+            data = json.loads((self.dir / "selection.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            return []
+        if not isinstance(data, dict) or data.get("marked") is not False or not isinstance(data.get("leads"), list):
+            return []
+        return [lead for lead in data["leads"] if isinstance(lead, dict)]
 
     def selection(self, run_id: str) -> list[str]:
         data = self._read(self.dir / "selection.json", None)
@@ -1114,6 +1133,50 @@ class State:
 
 def is_seen(item: dict[str, Any], seen: dict[str, str]) -> bool:
     return any(k in seen for k in item["keys"])
+
+
+CARRY_FIELDS = ("id", "source", "url", "title", "text", "posted_at", "budget", "budget_unreadable", "poster_link",
+                "bids", "score", "reason")
+CARRIED_BUDGET_NUMBERS = ("min", "max", "max_usd", "hours")
+
+
+def carry_record(lead: dict[str, Any]) -> dict[str, Any]:
+    """What a selected lead needs to be offered again by the next run (signals and age are worked out again)."""
+    return {k: lead[k] for k in CARRY_FIELDS if k in lead}
+
+
+def carried_budget(budget: Any) -> bool:
+    """Whether a stored budget has the shape the rules read: None, or an object whose amounts are numbers."""
+    if budget is None:
+        return True
+    if not isinstance(budget, dict):
+        return False
+    numbers_ok = all(budget.get(k) is None or (not isinstance(budget.get(k), bool)
+                                               and isinstance(budget.get(k), (int, float))
+                                               and math.isfinite(budget[k])) for k in CARRIED_BUDGET_NUMBERS)
+    return numbers_ok and all(budget.get(k) is None or isinstance(budget.get(k), str) for k in ("type", "currency"))
+
+
+def carried_item(cfg: dict[str, Any], lead: Any) -> dict[str, Any] | None:
+    """A validated, size-limited copy of an undelivered lead, or None when the stored record is unusable
+    (selection.json is the helper's own file, but a damaged one must never stop a run)."""
+    if not isinstance(lead, dict):
+        return None
+    if not all(isinstance(lead.get(k), str) and lead.get(k) for k in ("id", "source", "url", "title", "posted_at")):
+        return None
+    if not valid_score(lead.get("score")) or not isinstance(lead.get("text", ""), str):
+        return None
+    if not valid_https_url(lead["url"]) or not carried_budget(lead.get("budget")):
+        return None
+    item: dict[str, Any] = {"id": lead["id"][:300], "source": lead["source"][:80], "url": lead["url"],
+                            "title": lead["title"][:300], "text": lead.get("text", "")[: cfg["max_text_chars"]],
+                            "posted_at": lead["posted_at"][:40], "budget": lead.get("budget")}
+    for flag in ("budget_unreadable", "poster_link"):
+        if lead.get(flag) is True:
+            item[flag] = True
+    if type(lead.get("bids")) is int:
+        item["bids"] = lead["bids"]
+    return item
 
 
 # ---------------------------------------------------------------- commands
@@ -1319,7 +1382,8 @@ def judging_rules(cfg: dict[str, Any]) -> dict[str, Any]:
             "niches": [n["name"] for n in cfg["_niches"]]}
 
 
-def cmd_collect(cfg: dict[str, Any], state: State, client: HttpClient, now: float) -> dict[str, Any]:
+def cmd_collect(cfg: dict[str, Any], state: State, client: HttpClient, now: float,
+                carried: list[Any] | None = None) -> dict[str, Any]:
     seen = state.seen()
     since = now - cfg["windows_hours"][-1] * 3600
     client.stop_at = time.monotonic() + cfg["http"]["collect_deadline_seconds"]
@@ -1365,6 +1429,7 @@ def cmd_collect(cfg: dict[str, Any], state: State, client: HttpClient, now: floa
         report[name] = {"status": "ok", **counts}
     ranked = fair_share(list(pool.values()), cfg["max_candidates_per_source"], cfg["max_candidates"],
                         niche["key"] if niche else None, cfg["windows_hours"])
+    carried_judgments = carry_over(cfg, ranked, carried or [], seen, now)
     trend_report: list[str] = []
     if cfg["trends"]["enabled"]:
         trends = state.trends()
@@ -1381,12 +1446,43 @@ def cmd_collect(cfg: dict[str, Any], state: State, client: HttpClient, now: floa
     plan = browser_plan(cfg, now)
     state.save_candidates({"collected_at": iso(now), "rules": judging_rules(cfg), "candidates": ranked,
                            "sources": report, "rotation": rotation, "trends": trend_report,
-                           "browser_plan": plan, "searched": []})
+                           "browser_plan": plan, "searched": [], "carried_judgments": carried_judgments})
     if niche and report.get("freelancer", {}).get("status") in ("ok", "disabled"):  # else retry on the next run
         state.save_rotation({"date": utc_day(now).isoformat(), "niche": niche["key"]})
-    return {"ok": True, "candidates": len(ranked), "file": str(state.cand_path), "sources": report,
+    return {"ok": True, "candidates": len(ranked), "carried_over": len(carried_judgments),
+            "file": str(state.cand_path), "sources": report,
             "deep_search": rotation["name"] if rotation else None,
             "browser_searches": len(plan["searches"]), "browser_niches": plan["niches"]}
+
+
+def carry_over(cfg: dict[str, Any], ranked: list[dict[str, Any]], carried: list[Any], seen: dict[str, str],
+               now: float) -> list[dict[str, Any]]:
+    """Put leads an earlier run selected but never marked as sent back among the candidates (outside the candidate
+    cap: they are at most max_leads) and return their earlier judgments for select. A lead already sent, now too
+    old or now against the rules is left out. One this run found again (same id or same link) keeps this run's
+    copy, which takes over the earlier judgment; a body fingerprint alone may be a shared template, so then both
+    stay and select counts the post once."""
+    judgments: list[dict[str, Any]] = []
+    by_id = {c["id"]: c for c in ranked}
+    by_link = {k: c for c in ranked for k in c["keys"] if k.startswith("url:")}
+    for lead in carried:
+        item = carried_item(cfg, lead)
+        if item is None or drop_reason(cfg, item, now):
+            continue
+        item = annotate(add_signals(cfg, item), now)
+        if is_seen(item, seen):
+            continue
+        current = by_id.get(item["id"]) or next((by_link[k] for k in item["keys"] if k in by_link), None)
+        if current is None:
+            current = item
+            ranked.append(current)
+            by_id[current["id"]] = current
+        elif current.get("carried_over"):
+            continue  # two stored records of one post
+        current["carried_over"] = True
+        judgments.append({"id": current["id"], "title": current["title"], "score": lead["score"],
+                          "reason": str(lead.get("reason", ""))[:300]})
+    return judgments
 
 
 REQUIRED_BROWSER_FIELDS = ("source", "url", "title", "text", "posted_at")
@@ -1521,11 +1617,21 @@ def choose(cfg: dict[str, Any], qualified: list[dict[str, Any]]) -> tuple[str, l
     c = cfg["competition"]
     bonus = {"quiet": c["quiet_bonus"], "busy": -c["busy_penalty"]}
     order = sorted(qualified, key=lambda i: (-(i["score"] + bonus.get(str(i.get("competition")), 0)), i["age_hours"]))
+    # Leads an earlier run chose but could not deliver come first, whatever this run's window: leaving them out
+    # here would lose them, because this select replaces that run's selection.
+    carried = [i for i in order if i.get("carried_over")][: cfg["max_leads"]]
+    fresh = [i for i in order if not i.get("carried_over")]
+    room = cfg["max_leads"] - len(carried)
+
+    def ranked(chosen: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        ids = {i["id"] for i in chosen}
+        return [i for i in order if i["id"] in ids]
+
     for hours in cfg["windows_hours"]:
-        inside = [i for i in order if i["age_hours"] <= hours]
-        if len(inside) >= cfg["min_leads"]:
-            return f"{hours}h", inside[: cfg["max_leads"]]
-    return "all", order[: cfg["max_leads"]]
+        inside = [i for i in fresh if i["age_hours"] <= hours]
+        if len(carried) + len(inside) >= cfg["min_leads"]:
+            return f"{hours}h", ranked(carried + inside[:room])
+    return "all", ranked(carried + fresh[:room])
 
 
 def _age(hours: float) -> str:
@@ -1586,7 +1692,9 @@ def format_report(picked: list[dict[str, Any]], window: str, qualified: int, sou
     """Plain-text report for Telegram and Slack; the model posts it as written."""
     if picked:
         plural = "s" if len(picked) != 1 else ""
-        lines = [f"Lead finder: {len(picked)} new lead{plural} ({_window_label(window, first_window)})", ""]
+        earlier = sum(bool(lead.get("carried_over")) for lead in picked)
+        found = f", {earlier} of them found by an earlier run" if earlier else ""  # older than the window
+        lines = [f"Lead finder: {len(picked)} new lead{plural} ({_window_label(window, first_window)}{found})", ""]
     else:
         lines = ["Lead finder: no new qualifying leads this run", ""]
     if isinstance(rotation, dict) and rotation.get("name"):
@@ -1596,7 +1704,8 @@ def format_report(picked: list[dict[str, Any]], window: str, qualified: int, sou
         lines += [f"{n}. {_safe(lead['title'])}",
                   f"   {lead['source']}, posted {_age(lead['age_hours'])} | Budget: {_safe(pay)}"
                   f"{_bids(lead)}",
-                  f"   Why: {_safe(lead.get('reason') or 'fits your services')}",
+                  f"   Why: {_safe(lead.get('reason') or 'fits your services')}"
+                  + (" (found by an earlier run that could not deliver it)" if lead.get("carried_over") else ""),
                   ("   Poster's page (the post's own link was not shown): " if lead.get("poster_link") else "   ")
                   + _safe(lead["url"]), ""]
     if len(picked) < min_leads:
@@ -1648,10 +1757,14 @@ def cmd_select(cfg: dict[str, Any], state: State, input_path: Path, notes: list[
     by_id = {c["id"]: c for c in state.candidates()["candidates"]}
     seen = state.seen()
     best: dict[str, dict[str, Any]] = {}
-    unknown, mismatched = [], []
+    unknown, mismatched, rejected = [], [], set()
     for j in judged:
         score = j.get("score") if isinstance(j, dict) else None
         jid = j.get("id") if isinstance(j, dict) else None
+        if (type(score) in (int, float) and score == 0 and isinstance(jid, str) and jid in by_id
+                and same_title(j.get("title"), by_id[jid]["title"])):
+            rejected.add(jid)  # score 0: this run's judge leaves it out, whatever an earlier judgment said
+            continue
         if not valid_score(score) or not isinstance(jid, str) or jid not in by_id:
             unknown.append(str(jid if isinstance(j, dict) else j)[:120])
             continue
@@ -1665,7 +1778,10 @@ def cmd_select(cfg: dict[str, Any], state: State, input_path: Path, notes: list[
         best[jid] = {**cand, "score": value, "reason": str(j.get("reason", ""))[:300]}
     qualified: list[dict[str, Any]] = []
     used: set[str] = set()
-    for lead in sorted(best.values(), key=lambda i: (-i["score"], i["age_hours"])):
+    for jid in rejected:
+        best.pop(jid, None)
+    # A lead an earlier run chose wins over a post sharing its body text: dropping it here would lose it.
+    for lead in sorted(best.values(), key=lambda i: (not i.get("carried_over"), -i["score"], i["age_hours"])):
         if used.isdisjoint(lead["keys"]):  # the same post under two ids counts once
             used.update(lead["keys"])
             qualified.append(lead)
@@ -1678,8 +1794,9 @@ def cmd_select(cfg: dict[str, Any], state: State, input_path: Path, notes: list[
     report_path = state.save_report(report)
     return {"ok": True, "window": window, "selected_ids": [p["id"] for p in picked], "qualified": len(qualified),
             "shortfall": len(picked) < cfg["min_leads"], "unknown_ids": unknown, "title_mismatch_ids": mismatched,
+            "rejected_ids": sorted(rejected),
             "report_file": str(report_path),
-            "report": report}
+            "report": report, "_picked": picked}
 
 
 def cmd_mark_sent(cfg: dict[str, Any], state: State, ids: list[str], now: float) -> dict[str, Any]:
@@ -1730,7 +1847,12 @@ def main(argv: list[str] | None = None) -> int:
     for p in (add, sel, mark, fin):
         p.add_argument("--run", required=True, help=run_help)
     sub.add_parser("status")
-    args = parser.parse_args(argv)
+    # A model typing a command can add a stray word ("mark-sent --run <id> schema", seen 1-2 December 2026).
+    # Extra words are ignored and reported instead of failing the run; --run itself is still checked strictly.
+    args, ignored = parser.parse_known_args(argv)
+    options = [a for a in ignored if a.startswith("-")]
+    if options:  # a misspelt or misplaced option ("--notes", "--state-dir" after the command) is meant, not stray
+        parser.error(f"unknown option(s): {' '.join(options[:5])}")
     try:
         cfg = load_config(args.config)
         state = State(args.state_dir)
@@ -1745,7 +1867,7 @@ def main(argv: list[str] | None = None) -> int:
                     # printed at once, so a collect that is killed still leaves its id visible (also in status)
                     print(json.dumps({"run": run_id}), file=sys.stderr, flush=True)
                     try:
-                        out = cmd_collect(cfg, state, HttpClient(cfg), now)
+                        out = cmd_collect(cfg, state, HttpClient(cfg), now, state.undelivered())
                     except BaseException:
                         state.end_run(run_id)
                         raise
@@ -1757,14 +1879,22 @@ def main(argv: list[str] | None = None) -> int:
                     elif args.command == "select":
                         earlier, earlier_notes = state.judgments(args.run)
                         notes = list(dict.fromkeys(earlier_notes + args.note))  # notes of the first pass stay
-                        out = cmd_select(cfg, state, args.input, notes, earlier)
+                        carried = state.candidates().get("carried_judgments")
+                        carried = [j for j in carried if isinstance(j, dict)] if isinstance(carried, list) else []
+                        out = cmd_select(cfg, state, args.input, notes, carried + earlier)
                         state.save_judgments(args.run, earlier + read_judged(args.input), notes)
-                        state.save_selection(args.run, out["selected_ids"])
+                        state.save_selection(args.run, out["selected_ids"], out.pop("_picked"))
                     elif args.command == "mark-sent":
                         out = cmd_mark_sent(cfg, state, state.selection(args.run), now)
+                        state.mark_selection_sent(args.run)
                     else:
+                        pending = len(state.undelivered())
                         state.end_run(args.run)
                         out = {"ok": True, "finished": True}
+                        if pending:
+                            out["undelivered"] = pending
+                            out["note"] = (f"{pending} selected lead(s) are not marked as sent; the next run offers "
+                                           "them again with their judgment")
     except InputError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 2
@@ -1774,6 +1904,8 @@ def main(argv: list[str] | None = None) -> int:
     except BusyError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 4
+    if ignored:
+        out["ignored_arguments"] = ignored[:10]
     print(json.dumps(out, ensure_ascii=False, indent=1))
     return 0
 
