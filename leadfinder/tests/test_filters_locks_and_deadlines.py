@@ -63,6 +63,7 @@ class HiringFilterTests(Base):  # finding 1 (A3)
 class SelectDuplicateTests(Base):  # finding 2 (A5, A6)
     def setUp(self):
         super().setUp()
+        self.cfg["min_leads"] = 2  # a shortfall needs a minimum above 1
         items = []
         for n, (age, text) in enumerate([(1, "alpha"), (2, "beta"), (3, "alpha")]):
             item = {"id": f"t:{n}", "source": "t", "url": f"https://t.example/{n}", "title": f"Need website {n}",

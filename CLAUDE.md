@@ -21,7 +21,9 @@ never modified; server needs are layered with `deploy/nod-mehz/compose.mehz.yaml
 3. Root steps on the server are run by the owner; agents prepare scripts and verify results.
 4. Any change to a deployed file must be proven byte-identical to the live file after deployment (SHA-256).
 5. Documentation uses the status labels in `docs/README.md`. Nothing is called done without evidence in `docs/testing.md`.
-6. Paid actions (model calls beyond the ChatGPT plan, new services) need the owner's explicit approval first.
+6. Paid actions need the owner's explicit approval first: every Nod model call is billed per use since
+   4 December 2026 (Claude Opus 5.5 on the owner's Anthropic API key), so a chat message or an install run
+   through Nod costs money; so do new services.
 7. Add a dependency only for a stated need with no existing equivalent.
 8. Run the tests and lint after every change.
 

@@ -4,6 +4,28 @@ All notable changes to this repository. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed (5 December 2026)
+- Lead finder, after the owner's review of six runs (one usable lead in about 15): hard rejections for bait or
+  fake posts, personal or in-person work and work that breaks another site's terms; browser posts record how
+  the owner can reply (`reach`) and how many already did (`comments`), and unreachable or crowded posts are
+  dropped; the report shows reach, replies and an optional proof per niche, and warns at the top when a site
+  needs sign-in or ran no search; repeated poster-page posts are recognised; `min_leads` is 1 with free slots
+  for older qualified leads; the "need a website" search is removed.
+
+### Fixed (2 December 2026)
+- Lead finder: a mistyped command no longer loses leads. Two scheduled runs had the model add a stray word to
+  `mark-sent`, which failed and stopped the run with its selected leads undelivered. Extra words are now
+  ignored and reported (`ignored_arguments`; misspelt options still fail), leads a run selected but never
+  marked as sent come back in the next run with their judgment (`carried_over`), `finish` reports waiting leads,
+  and the schedule instruction forbids hiding errors with `2>/dev/null` or `|| true`.
+
+### Changed (1 December 2026, owner feedback on delivered leads)
+- Lead finder drops posts whose title says full-time (unless it also says part-time), titles marked filled,
+  closed or hired, and browser posts whose pay is marked full-time. New judge signals `mentions_full_time`,
+  `outside_stack` (Bubble, Redpoint, IBM DB2), `staffing_contract` and `marked_filled` rank candidates down.
+  The Bubble forum is no longer a source; the widest time window is 14 days (was 90). The playbook rejects
+  only for the owner's reasons, plus staffing contracts and filled roles; Shopify stays in the stack.
+
 ### Added
 - Lead finder (`leadfinder/`, [docs/lead-finder.md](docs/lead-finder.md)): a Nod schedule every 6 hours that
   collects free job sources (forums, Hacker News, RSS, Himalayas; Freelancer.com supported but switched off),
@@ -11,7 +33,7 @@ All notable changes to this repository. Dates are UTC.
   floor and scam rules, and sends up to 5 new client leads to Telegram and Slack. A stdlib Python helper does
   every checkable step (dedupe, time windows, run lock, 16-minute browser deadline, judged-title check, budget
   floor, report text); `PLAYBOOK.md` and `SCHEDULE.md` instruct the model; `install_into_nod.py` uploads the files
-  and proves SHA-256 parity. 272 unit tests, a hand-run mutation check (187 broken versions, all caught), ruff,
+  and proves SHA-256 parity. 307 unit tests, a hand-run mutation check (227 broken versions, all caught), ruff,
   mypy --strict and bandit in CI and pre-commit.
 
 ### Changed

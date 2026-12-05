@@ -43,3 +43,14 @@
 - **Decision:** Prove failover by resetting only the agent's connections to the primary provider, with automatic restore.
 - **Consequences:** Tests the real code path with real providers at a cost under one cent; requires root and
   is scoped to the agent's own networks.
+
+## ADR-007: Claude Opus 5.5 on an API key as the main model
+
+- **Context:** The owner's ChatGPT subscription ended on 4 December 2026. Nod treats an expired sign-in as a
+  reconnect request, not a failover, so the scheduled lead-finder run failed instead of moving to the backup.
+- **Decision:** The owner connected an Anthropic API key in Nod and chose Claude Opus 5.5 (medium effort) as the
+  main model over Claude Sonnet 5.5 (half the price, not measured on this job); Nod set Claude Haiku 5.5 as its
+  light model. DeepSeek Flash on OpenRouter stays the backup (ADR-005).
+- **Consequences:** Every model call is billed per token (about USD 140 a month for the lead finder at the measured USD 1.13 a run;
+  Nod's monthly limit is USD 200). Chats in a long thread are expensive because the history is sent each time.
+  The failover test (model-fallback.md) has not been repeated with Claude as the primary.

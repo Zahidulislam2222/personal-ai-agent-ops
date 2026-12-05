@@ -40,18 +40,18 @@ class BrowserBudgetTests(Base):
     def candidate(self, n):
         return next(c for c in self.state.candidates()["candidates"] if c["url"].endswith(f"/p/{n}"))
 
-    def test_monthly_salary_below_the_floor_is_dropped(self):
+    def test_full_time_monthly_salary_is_dropped_as_a_job(self):  # owner feedback 2026-12-01
         out = self.add(post(1, ZENTURA))
-        self.assertEqual(self.result(out, 1)["result"], "dropped: pay below the hourly floor")
+        self.assertEqual(self.result(out, 1)["result"], "dropped: full-time role")
 
     def test_each_period_is_converted_with_its_hours(self):
         hours = self.cfg["budget"]["hours_per_period"]
         floor = self.cfg["budget"]["floor_usd_per_hour"]
         for n, period in enumerate(("daily", "weekly", "monthly", "yearly"), 1):
             just_enough = floor * hours[period]
-            out = self.add(post(10 * n, {"type": period, "max": just_enough, "currency": "USD", "full_time": True}),
+            out = self.add(post(10 * n, {"type": period, "max": just_enough, "currency": "USD", "hours_per_week": 40}),
                            post(10 * n + 1, {"type": period, "max": just_enough - 1, "currency": "USD",
-                                             "full_time": True}))
+                                             "hours_per_week": 40}))
             self.assertEqual(self.result(out, 10 * n)["result"], "added", period)
             self.assertEqual(self.result(out, 10 * n + 1)["result"], "dropped: pay below the hourly floor", period)
 
@@ -75,13 +75,15 @@ class BrowserBudgetTests(Base):
         self.assertEqual(self.result(out, 4)["result"], "added")
         self.assertEqual(self.candidate(4)["budget"]["hours"], 2)
 
-    def test_full_time_wins_over_stated_hours(self):  # second review finding 1: a misread hour count let it pass
+    def test_full_time_is_dropped_whatever_the_hours_or_pay(self):  # owner feedback 2026-12-01: no full-time roles
         out = self.add(post(1, {"type": "monthly", "max": 120000, "currency": "BDT", "full_time": True,
                                 "hours_per_week": 1}),
                        post(2, {"type": "monthly", "max": 2000, "currency": "USD", "full_time": True,
-                                "hours_per_week": 10}))  # USD 12.50/h at 160 h
-        self.assertEqual(self.result(out, 1)["result"], "dropped: pay below the hourly floor")
-        self.assertEqual(self.result(out, 2)["result"], "dropped: pay below the hourly floor")
+                                "hours_per_week": 10}),
+                       post(3, {"type": "monthly", "max": 20000, "currency": "USD", "full_time": True}),
+                       post(4, {"type": "yearly", "max": 250000, "currency": "USD", "full_time": True}))
+        for n in (1, 2, 3, 4):
+            self.assertEqual(self.result(out, n)["result"], "dropped: full-time role", n)
 
     def test_hours_longer_than_a_week_are_refused(self):
         out = self.add(post(1, {"type": "monthly", "max": 5000, "currency": "USD", "hours_per_week": 169}),
@@ -90,15 +92,14 @@ class BrowserBudgetTests(Base):
         self.assertEqual(self.result(out, 2)["result"], "dropped: pay below the hourly floor")  # USD 7/h
 
     def test_period_fields_never_spoil_hourly_or_fixed_pay(self):  # second review finding 2
-        out = self.add(post(1, {"type": "fixed", "max": 300, "currency": "USD", "hours_per_week": "about 10",
-                                "full_time": "yes"}),
+        out = self.add(post(1, {"type": "fixed", "max": 300, "currency": "USD", "hours_per_week": "about 10"}),
                        post(2, {"type": "fixed", "max": 200, "currency": "USD", "hours_per_week": 1000}))
         self.assertEqual(self.result(out, 1)["result"], "added")
         self.assertIsNone(self.candidate(1)["budget"]["hours"])
         self.assertEqual(self.result(out, 2)["result"], "dropped: fixed budget below minimum")
 
     def test_amount_under_another_key_is_unreadable_not_none(self):  # third review finding 1
-        misplaced = [{"type": "monthly", "amount": 120000, "currency": "BDT", "full_time": True},
+        misplaced = [{"type": "monthly", "amount": 120000, "currency": "BDT"},
                      {"type": "monthly", "salary": "100000-120000", "currency": "BDT"}]
         out = self.add(*[post(n, b) for n, b in enumerate(misplaced, 1)])
         for n, b in enumerate(misplaced, 1):
@@ -107,7 +108,7 @@ class BrowserBudgetTests(Base):
 
     def test_values_naming_no_pay_are_no_budget(self):  # second review finding 3
         none = [{}, "", "not stated", "DM for rate", {"type": "monthly", "currency": "USD"}, [], False, 0,
-                {"type": "monthly", "currency": "USD", "full_time": True, "hours_per_week": 40, "min": None}]
+                {"type": "monthly", "currency": "USD", "hours_per_week": 40, "min": None}]
         out = self.add(*[post(n, b) for n, b in enumerate(none, 1)])
         for n, b in enumerate(none, 1):
             self.assertEqual(self.result(out, n)["result"], "added", b)
@@ -115,7 +116,7 @@ class BrowserBudgetTests(Base):
             self.assertNotIn("budget_unreadable", self.candidate(n), b)
 
     def test_type_is_read_without_case(self):
-        out = self.add(post(1, {"type": " Monthly", "max": 120000, "currency": "BDT", "full_time": True}))
+        out = self.add(post(1, {"type": " Monthly", "max": 120000, "currency": "BDT", "hours_per_week": 40}))
         self.assertEqual(self.result(out, 1)["result"], "dropped: pay below the hourly floor")
 
     def test_hourly_and_fixed_use_the_existing_limits(self):
@@ -163,7 +164,7 @@ class BrowserBudgetTests(Base):
                {"type": "fixed", "max": 500, "currency": "USD\n"},  # review finding 11
                {"type": "monthly", "max": 500, "currency": "USD", "hours_per_week": 0},
                {"type": "monthly", "max": 500, "currency": "USD", "hours_per_week": "40"},
-               {"type": "monthly", "max": 500, "currency": "USD", "full_time": "yes"},
+               {"type": "monthly", "max": 500, "currency": "USD", "full_time": "maybe"},
                "USD 500 a month",
                "USD 500",
                [500]]

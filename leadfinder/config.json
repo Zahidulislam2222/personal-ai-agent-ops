@@ -37,8 +37,7 @@
     ],
     "general_queries": [
       "\"looking for a freelancer\"",
-      "\"looking for a developer\"",
-      "\"need a website\""
+      "\"looking for a developer\""
     ],
     "social_sites": [
       {
@@ -72,12 +71,25 @@
     24,
     72,
     168,
-    336,
-    720,
-    1440,
-    2160
+    336
   ],
-  "min_leads": 2,
+  "min_leads": 1,
+  "reach": {
+    "_comment": "Owner review, 5 December 2026: a lead the owner cannot answer from a page, or that many others already answered, is not worth sending. max_comments: a post with more comments or replies than this is dropped as crowded (browser posts record what the page shows; forum topics count their replies).",
+    "max_comments": 15
+  },
+  "proof_by_niche": {
+    "_comment": "Optional: per niche key, a short public example of the owner's work that proves the niche (for example a portfolio page). When set, the report shows it under each lead of that niche as 'Proof:'. Empty means no proof line. Public data only: this file is in a public repository.",
+    "automation": "",
+    "ai-agents": "",
+    "shopify": "",
+    "wordpress": "",
+    "fullstack": "",
+    "cloud-devops": "",
+    "integrations": "",
+    "security": "",
+    "healthcare": ""
+  },
   "max_leads": 5,
   "max_candidates": 80,
   "max_candidates_per_source": 25,
@@ -87,7 +99,7 @@
     "floor_usd_per_hour": 25,
     "fixed_min_usd": 250,
     "hours_per_period": {
-      "_comment": "Full-time working hours per period. A browser post paid per day, week, month or year is checked against floor_usd_per_hour with these hours when it says full-time (always, whatever hours it also mentions); otherwise with its stated hours a week, scaled to the period by the same ratio as these values (a month = 160/40 = 4 weeks); otherwise not at all, since part-time pay per month would look too low.",
+      "_comment": "Full-time working hours per period, used as the ratio between periods: a browser post paid per day, week, month or year with stated hours a week is checked against floor_usd_per_hour with those hours scaled to the period (a month = 160/40 = 4 weeks); without stated hours it is not checked, since part-time pay per month would look too low. A post marked full-time is dropped as a job (owner feedback, 1 December 2026).",
       "daily": 8,
       "weekly": 40,
       "monthly": 160,
@@ -111,7 +123,7 @@
     }
   },
   "keywords": {
-    "_comment": "drop: the only words that remove a post before Nod judges it: explicit bracket tags freelancers use to advertise. Every other list only adds a signal to the candidate (service_match, looks_like_self_promotion, mentions_unpaid_terms, avoid_topic): word lists used as filters kept dropping real client posts. Signals also decide which candidates fill the limited slots first (service match and no warnings first).",
+    "_comment": "drop: bracket tags at the start of a title that freelancers use to advertise. full_time (unless full_time_exceptions also matches the title: part-time, not full-time, contract or full-time) and closed_title also drop a post, from its title only: the owner does not take full-time roles (owner feedback, 1 December 2026), and a title marked filled or closed has no client left. Every other list only adds a signal to the candidate for Nod's judge (service_match, looks_like_self_promotion, mentions_unpaid_terms, avoid_topic, mentions_full_time, outside_stack, staffing_contract, marked_filled): word lists used as filters kept dropping real client posts. Signals also decide which candidates fill the limited slots first (service match and no warnings first). outside_stack names tools the owner does not work with; Shopify, WordPress and the rest of the niches stay in the stack.",
     "drop": [
       "\\[for hire\\]",
       "\\[offer\\]",
@@ -146,7 +158,6 @@
       "woocommerce",
       "shopify",
       "webflow",
-      "bubble",
       "next\\.js",
       "react",
       "vue(\\.js)?",
@@ -242,6 +253,47 @@
       "interest[- ]based (loans?|lending|finance)",
       "reinsurance",
       "conventional (banking|finance|insurance)"
+    ],
+    "full_time": [
+      "full[- ]?time(?![- ]?zones?)"
+    ],
+    "closed_title": [
+      "[\\[(]\\s*(filled|closed|hired)\\s*[\\])]",
+      "^\\s*((position|role|job) )?(filled|closed|hired)\\s*(:|\\||\\s[-\\u2013\\u2014]\\s)",
+      "(:|\\||\\s[-\\u2013\\u2014])\\s*(filled|closed|hired)\\s*[.!]?\\s*$"
+    ],
+    "filled": [
+      "(position|role|job|project|spot)s? (has|have) been filled",
+      "(position|role|job) is (now )?(filled|closed)",
+      "no longer (hiring|accepting applications|accepting applicants|looking)",
+      "already (hired|filled|found (someone|a developer|a freelancer))"
+    ],
+    "outside_stack": [
+      "bubble\\.io",
+      "bubble (app|apps|developer|developers|dev|devs|expert|experts|no-?code|plugin|plugins|editor|workflows?)",
+      "(on|in|using|with) bubble",
+      "redpoint",
+      "(ibm )?db2"
+    ],
+    "staffing": [
+      "w-?2 (contract|only|role|position|employee|employment|basis)",
+      "(contract|role|position) (on )?(a )?w-?2",
+      "c2c",
+      "corp[- ]to[- ]corp",
+      "contract[- ]to[- ]hire",
+      "c2h",
+      "(i am|i'm|we are|we're) (a |an )?(recruiter|recruiting firm|recruiting agency|staffing (agency|firm|company))",
+      "recruiter here",
+      "staffing (agency|firm|company|partner) (is )?(seeking|looking|hiring)",
+      "(our|my) client is (seeking|looking for|hiring)",
+      "on behalf of (our|a|my) client"
+    ],
+    "full_time_exceptions": [
+      "part[- ]?time",
+      "not (a )?full[- ]?time",
+      "non[- ]full[- ]?time",
+      "(contract|freelance|contractor|project)( or |/| / )full[- ]?time",
+      "full[- ]?time( or |/| / )(contract|freelance|contractor|part[- ]?time)"
     ]
   },
   "sources": {
@@ -278,11 +330,6 @@
           "name": "Make forum hire a pro",
           "url": "https://community.make.com/c/hire-a-pro/50.json",
           "base": "https://community.make.com"
-        },
-        {
-          "name": "Bubble forum jobs",
-          "url": "https://forum.bubble.io/c/jobs-freelance/13.json",
-          "base": "https://forum.bubble.io"
         }
       ]
     },
@@ -632,5 +679,6 @@
     "bid_keep_days": 8,
     "max_bid_posts": 10000,
     "min_bid_samples": 5
-  }
+  },
+  "_windows_comment": "windows_hours: the time windows tried in order until one holds min_leads qualified leads. The largest is 14 days (owner decision, 1 December 2026): older posts are often filled or deleted. min_leads is 1 since 5 December 2026 (owner review): a run widens only when nothing qualified, and sends 'no new qualifying leads' rather than padding with weak posts. The chosen window puts its leads first; free slots up to max_leads go to older qualified leads, best score first."
 }

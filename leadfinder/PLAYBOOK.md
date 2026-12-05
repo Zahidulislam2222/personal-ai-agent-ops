@@ -48,8 +48,9 @@ searched every day. Do **all** of them, one after another, for each site where y
    - **Facebook** cuts posts off at "See more" and its search page shows no post link. For each post newer than
      the limit that could be a client hiring, click its "See more" to read the rest, then click its time link
      ("2 hours ago"): the post opens over the search page and the address shows its own link (`/posts/...` or
-     `/permalink/...`). Copy that link, then go back to the search page and carry on. If the time link does
-     not open the post, save it with the link of the person or page that wrote it and `"link": "poster"`.
+     `/permalink/...`). Copy that link, note how the owner could answer it (`reach`, below) and how many
+     comments it shows, then go back to the search page and carry on. If the time link does not open the
+     post, save it with the link of the person or page that wrote it and `"link": "poster"`.
    - **LinkedIn** shows the whole post as page text, but its time label is not a link and no post link is
      shown. Use the author's or company's page link as the post's `url` with `"link": "poster"`.
 3. Count the posts you read on that search (`posts_seen`), also when none of them is a lead.
@@ -73,7 +74,7 @@ screens per page.
 |---|---|---|
 | Reddit | `https://old.reddit.com/r/forhire/search?q=flair%3AHiring&restrict_sr=on&sort=new`, `https://old.reddit.com/r/n8n/search?q=hiring&restrict_sr=on&sort=new`, `https://old.reddit.com/r/hireadeveloper/new/` | Keep only posts marked `[Hiring]`/`[Task]` or clearly asking to hire |
 | Craigslist New York | `https://newyork.craigslist.org/search/cpg` (computer gigs) | Websites, apps, automation, software gigs |
-| Web search | `https://html.duckduckgo.com/html/?q=QUERY&df=d` (`df=w` for a week, `df=m` for a month) | `"looking for" "n8n" developer`, `"hiring" "automation" freelancer`, `"need a website" "budget"` |
+| Web search | `https://html.duckduckgo.com/html/?q=QUERY&df=d` (`df=w` for a week, `df=m` for a month) | `"looking for" "n8n" developer`, `"hiring" "automation" freelancer`, `"looking for" "web developer" "budget"` |
 
 X is not searched: the owner decided not to sign in to it.
 
@@ -83,7 +84,7 @@ Save one JSON object in `shared/leadfinder/state/browser.json`:
 
 ```json
 {"posts": [{"source": "facebook", "url": "https://...", "link": "poster", "title": "...", "text": "...",
-            "posted_at": "2026-11-29T14:00:00Z"},
+            "posted_at": "2026-11-29T14:00:00Z", "reach": "reply", "comments": 4},
            {"source": "linkedin", "url": "https://...", "link": "poster", "title": "...", "text": "...",
             "posted_at": "2026-11-29T15:00:00Z",
             "budget": {"type": "monthly", "max": 2000, "currency": "USD", "hours_per_week": 10}}],
@@ -96,8 +97,8 @@ Save one JSON object in `shared/leadfinder/state/browser.json`:
   (`"post"` when `url` is the post's own link, `"poster"` when it is the poster's page), `title` (its first
   line), `text` (the post itself as shown, up to `rules.max_text_chars` characters; copy its words, do not
   summarise), `posted_at` (UTC ISO time; turn "3h ago" or "3 hours ago" into a time, and skip a post whose
-  time you cannot work out), and `budget` **whenever the post names an amount of pay** (leave it out only
-  when it names none; "negotiable" or "DM for rate" is none):
+  time you cannot work out), `reach` and `comments` (below), and `budget` **whenever the post names an
+  amount of pay** (leave it out only when it names none; "negotiable" or "DM for rate" is none):
   - `type`: `hourly`, `fixed`, `daily`, `weekly`, `monthly` or `yearly`, as the post states the pay.
   - `min` and `max`: plain numbers above 0 in the post's own currency, as written (100000, not "1 lakh" or
     "100k"); give only `max` when there is one amount.
@@ -108,14 +109,25 @@ Save one JSON object in `shared/leadfinder/state/browser.json`:
     full-time (for example `{"type": "monthly", "min": 100000, "max": 120000, "currency": "BDT",
     "full_time": true}`); otherwise `hours_per_week` when the post says how many hours **a week** the work
     takes (a "$2,000/month retainer, about 10 hours a week" is `"type": "monthly", "max": 2000,
-    "hours_per_week": 10`; turn "40 hours a month" into 10 a week). Full-time work uses full-time hours
-    whatever hours the post also mentions. Without either, the pay is shown but not checked against the
-    floor, because part-time pay per month looks too low at full-time hours.
+    "hours_per_week": 10`; turn "40 hours a month" into 10 a week). `add` drops a post with
+    `"full_time": true`, because the owner takes no full-time roles, so mark it whenever the post says
+    full-time. Without either, the pay is shown but not checked against the floor, because part-time pay per
+    month looks too low at full-time hours.
 
   `add` converts the pay to US dollars per hour (or the fixed price) and drops a post below the owner's
   floor (`rules.floor_usd_per_hour`, `rules.fixed_min_usd`), and the report shows the pay as stated. A
   budget it cannot read is ignored (its `add` result says why) and the report then says the pay is stated
   in the post. A post that names no amount has no `budget` at all (do not write `{}` or "not stated").
+
+  - `reach`: how the owner, who answers only from a business page and never from a personal profile, could
+    answer the post: `"reply"` when a public comment or reply is open to everyone (a Facebook group or post
+    that lets pages comment, a LinkedIn post, a forum thread); `"message_only"` when the post asks for a
+    private message or inbox only; `"closed"` when comments are turned off, limited to friends or members
+    (pages cannot comment), or the post itself cannot be seen. Leave it out only when you could not tell.
+    `add` drops `message_only` and `closed` posts, because nobody can answer them from a page.
+  - `comments`: the number of comments or replies the post shows, as a plain whole number ("138 comments" is
+    138; "View 2 more comments" under 3 shown is 5). Leave it out when the page shows no count. `add` drops a
+    post with more than `rules.max_comments`: by then the client has plenty of offers.
 - `searched`: one entry for **every** search from `browser_plan` whose results you could read, with its
   `site` and `query` copied exactly from the plan (LinkedIn queries keep their quotes, written `\"` inside
   JSON text; Facebook queries have none) and the `posts_seen` you counted, also when it found nothing. A
@@ -140,22 +152,31 @@ older date filter; Facebook has none, so there the same page is simply scrolled 
 Read `shared/leadfinder/state/candidates.json`. Its `rules` block holds the thresholds named below as
 `rules.<name>`; they come from `config.json`, so use those values, not numbers from memory.
 
-Only posts whose title starts with a `[For Hire]`, `[For-Hire]`, `[Offer]` or `[Offering]` tag are removed before you see
-them. Every candidate
-carries four word signals. They are hints from simple word matching, never a verdict: read the post itself.
+Removed before you see them: posts whose title starts with a `[For Hire]`, `[For-Hire]`, `[Offer]` or
+`[Offering]` tag, whose title says full-time (unless it also says part-time), whose title is marked filled,
+closed or hired (`[Filled]`, "... - closed"), and browser posts saved with `"full_time": true`. Every
+candidate carries eight word signals. They are hints from simple word matching, never a verdict: read the
+post itself.
 
 | Signal | `true` means | What to do |
 |---|---|---|
 | `service_match` | The post names one of the owner's services | `false`: check rule 2 carefully; the post may use other words or be off-topic |
 | `looks_like_self_promotion` | It has a phrase freelancers use in adverts ("I build", "hire me", "available for work") | Check rule 1: clients also write such phrases about their own business ("I build furniture and need a Shopify store") |
 | `mentions_unpaid_terms` | It mentions unpaid work, no pay, equity-only or equity-based, commission-only, revenue share, volunteering or working for free | Check rule 1: "not equity-only" or "a CRM for our commission-only sales team" are paid client work |
+| `mentions_full_time` | The text says full-time | Check rule 1: a full-time role is never a lead; "not full-time" or "part-time, not full-time" can still be |
+| `outside_stack` | It names a tool outside the owner's stack (Bubble, Redpoint, IBM DB2) | Check rule 2: do not qualify it when that tool is the main work; a move away from it to the owner's stack ("rebuild our Bubble app in Next.js") still fits |
+| `staffing_contract` | It has recruiter or staffing words (W2, C2C, corp-to-corp, contract-to-hire, "our client is seeking") | Check rule 1: a recruiter or staffing-agency contract is not a lead; a client's own contract is |
+| `marked_filled` | It says the role is filled, someone was hired, or applications are closed | Check rule 5: do not qualify it |
 | `avoid_topic` | It mentions a topic the owner does not take on: alcohol, tobacco and vaping, gambling and betting, lotteries, adult content, nightclubs, weapons, pork, interest-based finance (conventional banking, payday loans, hedge funds), conventional insurance, crypto pumps, homework | Do not qualify it unless the work itself is clearly outside that topic ("a website for our tobacco-free café") |
 
 A candidate **qualifies** only when all are true:
 
 1. **A client is hiring:** a person or business wants to pay someone for defined work (a project, contract,
    freelance or part-time contract). Not: a freelancer or agency advertising themselves, a full-time
-   employee job, a partnership/co-founder/equity offer, commission-only sales, an internship or volunteering.
+   employee job, a partnership/co-founder/equity offer, commission-only sales, an internship or volunteering,
+   or a recruiter or staffing-agency contract (W2, C2C, corp-to-corp, contract-to-hire, "our client is
+   seeking", long-term staff roles placed by an agency). A client's own long-term contract that fits rule 2 is
+   still a lead.
    A full-time role paid a monthly salary is a job even when it says "contract" or "contractual" (for example
    "Engagement: Full-time, contractual ... Monthly Compensation"), and also when it lasts a fixed time
    ("full-time, 6-month contract, monthly salary" is a job). A fixed-length contract to deliver or support
@@ -163,22 +184,55 @@ A candidate **qualifies** only when all are true:
    even when it names a role.
 2. **It fits the owner's services:** the niches in `rules.niches`: automation and workflows (n8n, Make,
    Zapier, integrations), AI agents and chatbots, websites and web apps (WordPress, WooCommerce, Shopify,
-   Webflow, Bubble, React/Next.js), website speed and accessibility fixes, cloud and DevOps (AWS, GCP,
+   Webflow, React/Next.js), website speed and accessibility fixes, cloud and DevOps (AWS, GCP,
    Terraform, Docker), custom software, APIs, CRM, backend and data work, website security and incident
    response (a hacked site, malware, a security audit), and healthcare software and compliance (HIPAA,
-   telehealth, patient portals). Not: pure marketing, SEO, copywriting, design-only, video, data entry,
-   mobile-only apps unless they include a web or backend part.
+   telehealth, patient portals). Security work means a business's website or systems, done remotely; cleaning
+   a personal laptop or phone is not the owner's work. Not: pure marketing, SEO, copywriting, design-only,
+   video, data entry, mobile-only apps unless they include a web or backend part, and work whose main tool or platform is
+   outside the owner's stack: Bubble, Redpoint ETL, IBM DB2, or another platform none of the niches covers.
+   Shopify, WordPress and every other niche above are in the stack.
 3. **The money is real:** the budget, if stated, is at least `rules.floor_usd_per_hour` USD per hour or a
    fixed price of at least `rules.fixed_min_usd` USD. An unstated budget is fine (say "budget not stated").
    Read the pay in the post text itself, in any currency and per any period (a candidate's `budget` field
-   is empty when nobody recorded it): convert it with `rules.fx_to_usd` and, for full-time pay per period,
-   `rules.hours_per_period`, and do not qualify a post whose pay is below the floor. Pay per period with
-   no stated hours and no sign of full-time work may be part-time: judge it on the post. Full-time pay per
-   period is always checked with full-time hours. Never write that a
-   budget is not stated when the post names an amount.
+   is empty when nobody recorded it): convert it with `rules.fx_to_usd` and, for pay per period with stated
+   hours a week, `rules.hours_per_period`, and do not qualify a post whose pay is below the floor. Pay per
+   period with no stated hours and no sign of full-time work may be part-time: judge it on the post. Full-time
+   work never qualifies (rule 1). Never write that a budget is not stated when the post names an amount.
 4. **No scam signs:** asks the freelancer to pay a fee, deposit a cheque, buy equipment, share ID or bank
    details, move to a chat app before any project details, or promises fixed daily earnings.
-5. **Still open:** the post does not say it is filled or closed to applicants.
+5. **Still open:** the post does not say it is filled, that someone was hired, or that applications are
+   closed.
+6. **The owner can win it** (owner's review of six runs, 5 December 2026: of about 15 delivered leads, one was
+   usable). Do not qualify:
+   - **Bait or fake posts:** engagement bait ("website under $1000, comment below", "who can do this? drop
+     your number"), a brand-new or near-empty profile, a page that posts unrelated "fishing" questions, a
+     comment-farm page (few followers, dozens of developer comments), a "housewife" or meme page asking for
+     websites, or a post whose full text you could not read.
+   - **Personal or in-person work:** fixing a personal laptop, phone or home network, or work that needs
+     someone on site in one town. The client must be a business or a person with a business need, and the
+     work must be possible remotely.
+   - **Work that breaks another site's terms:** getting past bot blocks or CAPTCHAs, scraping a site against
+     its rules, fake accounts, reviews, likes or followers, or automating a platform in a way it forbids.
+   - **Posts nobody can answer from a page or that many already answered:** `reach` `message_only` or
+     `closed`, or more than `rules.max_comments` comments (`add` already drops those it was told about; drop
+     the rest yourself when the post shows it).
+
+**The owner's own feedback (1 December 2026).** The owner removes a delivered lead when it is a topic the owner
+does not take on, work outside the owner's stack, or a full-time role paid a monthly salary; staffing contracts
+and filled roles count as not hiring (rule 1) and not open (rule 5). A short post, an unstated budget or a
+long-term client contract is fine. Reject only for the six rules above, but apply rule 6 fully: one good lead
+is worth more to the owner than three weak ones, and a run that finds nothing good says so.
+
+A candidate marked `carried_over` was selected by an earlier run that could not deliver it; its earlier
+judgment is in `carried_judgments` and `select` uses it, so you need not judge it again; it is kept whatever
+this run's time window. Judge it again only when you would now score it differently (a higher new score replaces
+the old one) or it now breaks a rule above (the post says the role is filled, for example): then write it to
+`judged.json` with `"score": 0` and its own title, and `select` leaves it out and lists it in `rejected_ids`.
+
+**Commands.** Type each leadfinder command exactly as the schedule instruction writes it. If a command
+prints `ignored_arguments`, it ran, but you added words it does not take: leave them out next time. A
+misspelt option (`--notes` for `--note`) still fails: fix it and run the command again.
 
 Candidates also carry `niches` (which of the owner's niches the words match) and, for Freelancer, `bids`
 (bids so far) with `competition` (`quiet`, `normal`, `busy` or `unknown`). Do not change your score for them:
@@ -199,7 +253,9 @@ title as written there. `select` refuses a judgment whose title is not that cand
 
 ## 3. The report
 
-`select` writes the finished report to `shared/leadfinder/state/report.txt`: the selected leads with
-source, age, budget, your reason and link, the time window used, a shortfall line when fewer than `rules.min_leads`
+`select` writes the finished report to `shared/leadfinder/state/report.txt`: warnings first (a note that
+says a site needs sign-in, a planned site where no search ran), then the selected leads with source, age,
+budget, your reason, how to reach the post and how many already replied, the owner's proof for the niche when
+set, and the link, the time window used, a shortfall line when fewer than `rules.min_leads`
 qualified, the sources checked and your `--note` lines. Send that text exactly as written. Keep each
 `reason` to one short sentence and never put e-mail addresses or phone numbers from posts in it.

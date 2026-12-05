@@ -361,7 +361,7 @@ class ReviewOneTests(Base):
 
     def test_config_that_would_drop_a_niche_search_is_rejected(self):  # finding 4
         raw = self.raw()
-        raw["browser"]["general_queries"].append("one more search")
+        raw["browser"]["general_queries"] += ["one more search", "and another search"]
         with self.assertRaises(lf.InputError) as err:
             lf.load_config(self.write("bad.json", raw))
         self.assertIn("searches_per_site", str(err.exception))
