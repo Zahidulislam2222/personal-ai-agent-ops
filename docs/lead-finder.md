@@ -4,7 +4,7 @@
 
 Every 6 hours the agent looks for new posts by clients who want to hire for project work (automation and
 n8n workflows, AI agents, websites, web apps, WordPress, software) and sends the owner up to 5 new,
-relevant leads on Telegram and Slack, widening the time window to find at least 2 (the report says so when fewer exist). It only reads and reports: it never messages, applies to or contacts
+relevant leads on Telegram and Slack, widening the time window only when nothing qualified (since 5 December 2026; before, until it had 2). It only reads and reports: it never messages, applies to or contacts
 anyone. The job runs inside Nod as a recurring schedule; the code and instructions are in
 [`leadfinder/`](../leadfinder/).
 
@@ -16,7 +16,7 @@ anyone. The job runs inside Nod as a recurring schedule; the code and instructio
 | LinkedIn and Facebook search plan: every run 3 general client searches plus 1 search for each of the 2 or 3 skill areas whose turn it is (all 9 areas every day, each area's two searches taking turns by day), 5 or 6 searches per site, scrolling until posts are 24 hours old (at most 5 screens), a 16-minute browser deadline so a run ends within Nod's 30-minute limit, 10 to 20 second pauses, and a report line "N of M planned searches done" per site. Searches are client phrases: in exact-phrase quotes on LinkedIn (`"looking for" shopify developer`), plain words on Facebook, whose search ignores quotes | Verified: deployed 30 November (exact-phrase version, browser-error retries, a 16-minute deadline); live run 5 (22:45 UTC) did 6 of 6 searches per site and read 74 posts. Runs before the browser memory fix (19:36) mostly failed to read the pages, see [testing.md](testing.md#lead-finder) |
 | Browser sources: LinkedIn, Facebook, X, Reddit, Craigslist New York, web search | LinkedIn and Facebook: Verified signed in; live run 5 delivered 3 LinkedIn and 2 Facebook leads after the browser got 4 GB (it ran out of memory at 2 GB). X: not used (owner decision). Reddit: blocked by the network policy; web search: bot challenge; Craigslist: often past the deadline; each is skipped and named in the report |
 | AI judging of each candidate (client hiring, service fit, budget floor, scam signs) | Implemented; there is no labelled accuracy test yet. Live run 4 (2026-11-30) delivered a full-time BDT monthly salary (about USD 6 an hour) as "budget not stated"; posts read in the browser now carry their stated pay, `add` drops pay below the floor (pay per period only when stated hours a week are known; since 1 December a post marked full-time is dropped as a job), and the playbook treats salaried "contract" roles as jobs (deployed 2026-11-30 22:44; live run 5 had no post stating an amount, so the conversion is verified by unit tests only). Each judgment names its candidate's title, and `select` refuses one whose title does not match its id (unit tests; added after live run 3 put reasons on the wrong posts) |
-| Smallest time window with at least 2 leads (6 h, then 1, 3, 7 and 14 days; up to 90 days before 1 December) | Verified: live runs widened when the last 6 hours had too few leads (24 hours in the 01:36 run and 30 days in run 3 and the 18:00 run on 30 November); run 5 found 5 in 6 hours |
+| Smallest time window with at least 2 leads (6 h, then 1, 3, 7 and 14 days; up to 90 days before 1 December; at least 1 since 5 December, with free slots for older qualified leads) | Verified: live runs widened when the last 6 hours had too few leads (24 hours in the 01:36 run and 30 days in run 3 and the 18:00 run on 30 November); run 5 found 5 in 6 hours |
 | No lead sent twice (source id, cleaned link, body fingerprint) | Verified: a second live run sent 5 different leads (see [testing.md](testing.md#lead-finder)) |
 | One run at a time (run id from `collect` to `finish`) | Implemented: unit tests cover the lock; the 19:22 UTC live run carried the run id through `add`, `select`, `mark-sent` and `finish`. Two overlapping runs have not been tested on the live server |
 | Fourth- and fifth-review changes: only bracket tags drop and the rest become signals for the judge, one broken forum, feed or query no longer loses the source, a second `select` keeps the first pass and its notes, stuck-run recovery through `status`, cancellation of abandoned requests, bounded text cleaning | Verified: deployed 22:58 UTC with byte-identical files; the 22:59 live run used it end to end, and the word signals marked 6 self-promotion posts and 1 commission-only post, none of which the judge selected (see [testing.md](testing.md#lead-finder)) |
@@ -27,6 +27,7 @@ anyone. The job runs inside Nod as a recurring schedule; the code and instructio
 | Topics the owner does not take on mark posts for the judge; fixed-price minimum USD 250 | Implemented: deployed 01:36; unit tests only (no such post seen live yet) |
 | Owner feedback on delivered leads (1 December): no full-time roles (title or stated pay), no filled or closed posts, nothing outside the owner's stack (Bubble, Redpoint, IBM DB2), no recruiter or staffing contracts, nothing older than 14 days; Shopify stays | Implemented: deployed 1 December 12:38 UTC with byte-identical files (SHA-256), on the ChatGPT plan at no cost; unit tests and mutants; not yet seen in a live run |
 | A mistyped command never loses leads (2 December): stray words after a command are ignored and reported, and leads a run selected but never marked as sent are offered again by the next run with their judgment | Implemented: deployed 2 December 10:42 UTC with byte-identical files (SHA-256) and the new schedule instruction, at no cost; unit tests and mutants; first live run 2 December 12:00 UTC: the model typed a garbled `add` ("schema" and repeated words, with `--note` options `add` does not take); it was refused (exit 2) and the model ran the corrected command 9 seconds later; 3 leads selected, marked and delivered, nothing left waiting. Carry-over itself not yet needed live |
+| Owner's review of six runs (5 December): hard rejections in the playbook (bait or fake posts, personal or in-person work, work that breaks another site's terms, posts that cannot be answered from a page or are crowded); browser posts record `reach` and `comments`, and `add` drops `message_only`, `closed` and posts with more than 15 comments (forum topics count their replies); the report shows how to reach each lead, how many already replied and an optional proof per niche (`proof_by_niche`, empty until the owner fills it); a note saying a site needs sign-in, or a planned site where no search ran, puts a warning at the top of the report; a post saved with its poster's page is recognised again by that page plus its first 12 words (kept only as long as such a post can be collected); `min_leads` is 1 and free slots go to older qualified leads, best first, so a run never pads and never hides a stronger lead; the "need a website" search is gone | Implemented locally: 335 unit tests, mutants 267/267 (the last one after a stronger test, rechecked alone), fresh-context review SHIP WITH FIXES (4 minor: 3 fixed, 1 accepted trade-off); not deployed (needs the owner's go-ahead: the install message and the check run are billed on Claude) |
 | Delivery to Telegram | Verified |
 | Delivery to Slack `#leads` | Verified from the 30 November 00:00 UTC scheduled run (report read back from the channel). Earlier: failed: `channel_not_found` in the 18:00-18:47 runs because `#leads` did not exist yet; the 19:22 run reported the Slack post as blocked by a safety check. `#leads` was created through Nod's Slack connection at 23:07 UTC. Refused once in live run 4 (30 November 19:45) while the ChatGPT plan was used up ("the trust check couldn't decide this action"); sent again in run 5 (22:57) |
 | Read only on job and social sites | Implemented in three layers: the schedule instruction forbids applying, messaging, liking, following, connecting and submitting forms; a lasting rule in Nod's settings (30 November) says Nod must always ask the owner first before any of those on LinkedIn, Facebook, X, Reddit, Freelancer, Craigslist or any job site, so in a scheduled run (nobody to ask) such a step does not run; and Nod's trust check reviews every browser click that could send or submit. Verified for one signed-in run (12:00 UTC, 30 November): its activity record shows the browser only opened pages and waited, with no click, typing or form submit on any site. Chat tests (30 November) showed which reading steps run unattended: opening pages, page text, screenshots and scrolling need no approval; key presses, page scripts and clicks do. The owner then added one exception to the rule: on LinkedIn and Facebook, clicking "See more" and a post's time link (to read a whole post and get its link) needs no approval; tested, both then ran without asking |
@@ -42,7 +43,7 @@ flowchart TD
   browser --> add[add: same filters and de-duplication]
   filter --> judge[Nod judges every candidate]
   add --> judge
-  judge --> select[select: smallest window with at least 2,<br/>at most 5, writes report.txt]
+  judge --> select[select: smallest window with a lead,<br/>at most 5, writes report.txt]
   select --> mark[mark-sent, finish]
   mark --> slack[Slack #leads]
   mark --> tg[Telegram and Nod]
@@ -65,7 +66,8 @@ flowchart TD
    site. A sign-in page, CAPTCHA, security check or block stops that site for the run; it is named in the
    report and never worked around.
 3. Nod judges each candidate against written rules and gives qualified ones a score.
-4. `select` picks the smallest time window that holds at least 2 qualified leads (up to 5, best first)
+4. `select` picks the smallest time window that holds a qualified lead, fills free slots with older qualified
+   leads (up to 5, best first)
    and writes the report and the selection; `mark-sent` records that selection; Nod posts the report to
    Slack, ends the run with `finish` and replies with it,
    which reaches the owner in Nod and on Telegram.
@@ -109,7 +111,8 @@ flowchart TD
 
 ## Cost
 
-Runs use the owner's ChatGPT plan while its allowance lasts (about 440,000 input tokens of plan allowance
+Since 4 December 2026 runs use Claude Opus 5.5 on the owner's Anthropic API key, billed per token: the first scheduled run on Claude (5 December, 00:00 UTC) took about 5 minutes, delivered 1 lead and cost USD 1.13 with LinkedIn and Facebook signed out, so it browsed less than a full run.
+Before that, runs used the owner's ChatGPT plan while its allowance lasted (about 440,000 input tokens of plan allowance
 per run; four runs a day use a large share of it); a run on the plan costs nothing extra (live run 5: 0).
 When the plan's usage limit is reached between model calls, Nod continues on its backup connection, billed per
 token: USD 0.017 for the 19:22 run on 29 November, USD 0.028 for the 14:00 run on 30 November and USD 0.022

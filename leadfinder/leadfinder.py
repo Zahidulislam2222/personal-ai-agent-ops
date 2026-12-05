@@ -88,7 +88,7 @@ REQUIRED_NUMBERS = (
     "scoring.clear_scope_max", "scoring.budget_max", "scoring.fresh_bonus", "scoring.fresh_hours",
     "competition.quiet_max_bids", "competition.busy_min_bids", "competition.quiet_bonus", "competition.busy_penalty",
     "rotation.utc_hour_from", "trends.window_days", "trends.keep_days", "trends.bid_keep_days", "trends.max_bid_posts",
-    "trends.min_bid_samples",
+    "trends.min_bid_samples", "reach.max_comments",
 )
 NICHE_KEY = re.compile(r"^[a-z0-9-]{1,30}$")
 # Budget types and how the report names them. Pay per period is turned into an hourly rate with
@@ -218,6 +218,14 @@ def load_config(path: Path) -> dict[str, Any]:
     if cfg["trends"]["keep_days"] < 2 * cfg["trends"]["window_days"]:
         raise InputError("trends.keep_days must be at least twice window_days, to compare with the week before")
     check_browser(cfg["browser"], cfg["_niches"])
+    if type(cfg["reach"]["max_comments"]) is not int or cfg["reach"]["max_comments"] < 0:
+        raise InputError("reach.max_comments must be a whole number of 0 or more")
+    proof = cfg.get("proof_by_niche")
+    keys = {n["key"] for n in cfg["_niches"]}
+    if (not isinstance(proof, dict)
+            or any(not k.startswith("_") and (k not in keys or not isinstance(v, str) or len(v) > 200)
+                   for k, v in proof.items())):
+        raise InputError("proof_by_niche must map niche keys to texts of at most 200 characters")
     return cfg
 
 
@@ -477,6 +485,15 @@ def digest(text: str) -> str:
 # cannot be used. Accepted trade-off: two different posts with the same 20-word opening count as one lead.
 FINGERPRINT_WORDS = 20
 FINGERPRINT_MIN_WORDS = 12  # shorter bodies are too generic to identify a post
+# A post saved with its poster's page (no post link) is also known by that page plus its first 12 words: Nod copies
+# the same post with more or less text from run to run ("See more" opened or not), which changes its id. Twelve
+# words, not fewer: a company page opens many posts the same way ("We're hiring! Looking for a freelance
+# developer to build ..."), and those should stay separate. Accepted trade-off (review, 5 December 2026): two
+# different posts from one page whose first 12 words are identical count as one post; the key is forgotten soon
+# after the largest window (cmd_mark_sent), because a re-copy can only turn up while the post can be collected.
+POSTER_KEY_WORDS = 12
+POSTER_KEY_MIN_WORDS = 12
+POSTER_KEY_MARGIN_HOURS = 48  # posting times are copied from "3d ago", so allow for that rounding
 
 
 def fingerprint(text: str) -> str | None:
@@ -490,6 +507,10 @@ def lead_keys(item: dict[str, Any]) -> list[str]:
     keys = [item["id"]]
     if not item.get("poster_link"):  # a poster's page is shared by all their posts, so it identifies none of them
         keys.append("url:" + digest(canonical_url(item["url"])))
+    else:
+        opening = (poster_words(item["text"]) or poster_words(item["title"])).split()[:POSTER_KEY_WORDS]
+        if len(opening) >= POSTER_KEY_MIN_WORDS:
+            keys.append("poster:" + digest(canonical_url(item["url"]) + "\n" + " ".join(opening)))
     fp = fingerprint(item["text"])
     if fp:
         keys.append("txt:" + digest(fp))
@@ -695,8 +716,12 @@ def src_discourse(client: HttpClient, cfg: dict[str, Any], since: float) -> list
         def build(t: dict[str, Any], forum: dict[str, Any] = forum, source: str = source) -> dict[str, Any] | None:
             if t.get("pinned") or t.get("pinned_globally") or t.get("archived"):
                 return None  # category guidelines; "closed" is kept: some forums close job posts at once and use DMs
-            return make_item(cfg, source=source, native_id=str(t["id"]), url=f"{forum['base']}/t/{t['slug']}/{t['id']}",
+            item = make_item(cfg, source=source, native_id=str(t["id"]), url=f"{forum['base']}/t/{t['slug']}/{t['id']}",
                              title=t["title"], text=t.get("excerpt", ""), posted=t.get("created_at"))
+            posts = t.get("posts_count")
+            if type(posts) is int and posts >= 1:
+                item["comments"] = posts - 1  # replies under the job post: freelancers who answered already
+            return item
 
         def fetch(url: str, build: Callable[[Any], dict[str, Any] | None]) -> list[dict[str, Any]]:
             return each(json.loads(client.get(url))["topic_list"]["topics"], build)
@@ -846,6 +871,11 @@ def drop_reason(cfg: dict[str, Any], item: dict[str, Any], now: float) -> str | 
         return "full-time role"
     if cfg["_closed_title_re"].search(title):
         return "marked filled or closed"
+    if item.get("reach") in UNREACHABLE:
+        return f"cannot reply from your page ({UNREACHABLE[item['reach']]})"
+    comments = item.get("comments")
+    if type(comments) is int and comments > cfg["reach"]["max_comments"]:
+        return f"crowded: {comments} comments or replies already"
     b = item.get("budget") or {}
     usd = b.get("max_usd")
     if usd is not None:
@@ -857,6 +887,12 @@ def drop_reason(cfg: dict[str, Any], item: dict[str, Any], now: float) -> str | 
         if b.get("type") in PERIOD_TYPES and b.get("hours") and usd / b["hours"] < floor["floor_usd_per_hour"]:
             return "pay below the hourly floor"
     return None
+
+
+REACH_KINDS = ("reply", "message_only", "closed")  # what Nod records for a browser post (PLAYBOOK.md)
+UNREACHABLE = {"message_only": "only a private message", "closed": "comments closed to pages, or the post is hidden"}
+REACH_UNCHECKED = "unchecked"  # a browser post saved without reach
+MAX_COMMENTS_SEEN = 1_000_000
 
 
 SIGNALS = ("service_match", "looks_like_self_promotion", "mentions_unpaid_terms", "avoid_topic", "mentions_full_time",
@@ -1136,7 +1172,7 @@ def is_seen(item: dict[str, Any], seen: dict[str, str]) -> bool:
 
 
 CARRY_FIELDS = ("id", "source", "url", "title", "text", "posted_at", "budget", "budget_unreadable", "poster_link",
-                "bids", "score", "reason")
+                "bids", "reach", "comments", "score", "reason")
 CARRIED_BUDGET_NUMBERS = ("min", "max", "max_usd", "hours")
 
 
@@ -1176,6 +1212,10 @@ def carried_item(cfg: dict[str, Any], lead: Any) -> dict[str, Any] | None:
             item[flag] = True
     if type(lead.get("bids")) is int:
         item["bids"] = lead["bids"]
+    if lead.get("reach") in REACH_KINDS or lead.get("reach") == REACH_UNCHECKED:
+        item["reach"] = lead["reach"]
+    if type(lead.get("comments")) is int and 0 <= lead["comments"] <= MAX_COMMENTS_SEEN:
+        item["comments"] = lead["comments"]
     return item
 
 
@@ -1379,6 +1419,7 @@ def judging_rules(cfg: dict[str, Any]) -> dict[str, Any]:
             "scroll_wait_seconds": cfg["browser"]["scroll_wait_seconds"],
             "pause_seconds": cfg["browser"]["pause_seconds"],
             "score_min": SCORE_MIN, "score_max": SCORE_MAX, "scoring": scoring,
+            "max_comments": cfg["reach"]["max_comments"],
             "niches": [n["name"] for n in cfg["_niches"]]}
 
 
@@ -1393,6 +1434,7 @@ def cmd_collect(cfg: dict[str, Any], state: State, client: HttpClient, now: floa
     pool: dict[str, dict[str, Any]] = {}
     known: set[str] = set()
     observed: list[dict[str, Any]] = []  # every post that passed the filters, for the bid history
+    dropped: set[str] = set()  # id and link of posts dropped now, so an earlier run's copy is dropped too
     for name, adapter in ADAPTERS.items():
         if not cfg["sources"].get(name, {}).get("enabled"):
             report[name] = {"status": "disabled"}
@@ -1415,6 +1457,7 @@ def cmd_collect(cfg: dict[str, Any], state: State, client: HttpClient, now: floa
         for item in raw:
             if drop_reason(cfg, item, now):
                 counts["dropped"] += 1
+                dropped.update(identity_keys(item))
                 continue
             annotate(add_signals(cfg, item), now)
             observed.append(item)
@@ -1429,7 +1472,7 @@ def cmd_collect(cfg: dict[str, Any], state: State, client: HttpClient, now: floa
         report[name] = {"status": "ok", **counts}
     ranked = fair_share(list(pool.values()), cfg["max_candidates_per_source"], cfg["max_candidates"],
                         niche["key"] if niche else None, cfg["windows_hours"])
-    carried_judgments = carry_over(cfg, ranked, carried or [], seen, now)
+    carried_judgments = carry_over(cfg, ranked, carried or [], seen, now, dropped)
     trend_report: list[str] = []
     if cfg["trends"]["enabled"]:
         trends = state.trends()
@@ -1455,8 +1498,13 @@ def cmd_collect(cfg: dict[str, Any], state: State, client: HttpClient, now: floa
             "browser_searches": len(plan["searches"]), "browser_niches": plan["niches"]}
 
 
+def identity_keys(item: dict[str, Any]) -> set[str]:
+    """The keys that name one post exactly (source id and link); fingerprints may be shared by other posts."""
+    return {k for k in lead_keys(item) if not k.startswith(("txt:", "poster:"))}
+
+
 def carry_over(cfg: dict[str, Any], ranked: list[dict[str, Any]], carried: list[Any], seen: dict[str, str],
-               now: float) -> list[dict[str, Any]]:
+               now: float, dropped: set[str] | None = None) -> list[dict[str, Any]]:
     """Put leads an earlier run selected but never marked as sent back among the candidates (outside the candidate
     cap: they are at most max_leads) and return their earlier judgments for select. A lead already sent, now too
     old or now against the rules is left out. One this run found again (same id or same link) keeps this run's
@@ -1470,8 +1518,8 @@ def carry_over(cfg: dict[str, Any], ranked: list[dict[str, Any]], carried: list[
         if item is None or drop_reason(cfg, item, now):
             continue
         item = annotate(add_signals(cfg, item), now)
-        if is_seen(item, seen):
-            continue
+        if is_seen(item, seen) or (dropped and dropped.intersection(identity_keys(item))):
+            continue  # sent since, or this run's copy now breaks a rule (crowded, closed): the stored copy is stale
         current = by_id.get(item["id"]) or next((by_link[k] for k in item["keys"] if k in by_link), None)
         if current is None:
             current = item
@@ -1538,6 +1586,15 @@ def cmd_add(cfg: dict[str, Any], state: State, input_path: Path, now: float) -> 
         if not valid_https_url(raw["url"]):
             results.append({"url": repr(raw["url"])[:200], "result": "dropped: no valid https link"})
             continue
+        ignored = []  # a misrecorded field costs the field, never the post
+        reach = raw.get("reach", REACH_UNCHECKED)
+        if reach not in REACH_KINDS and reach != REACH_UNCHECKED:
+            ignored.append("reach must be \"reply\", \"message_only\" or \"closed\"")
+            reach = REACH_UNCHECKED
+        comments = raw.get("comments")
+        if comments is not None and (type(comments) is not int or not 0 <= comments <= MAX_COMMENTS_SEEN):
+            ignored.append("comments must be a whole number")
+            comments = None
         source = re.sub(r"[^a-z0-9]+", "-", raw["source"].lower()).strip("-")[:40] or "browser"
         native = canonical_url(raw["url"])
         if link == "poster":  # the same poster's other posts must stay separate leads
@@ -1547,11 +1604,16 @@ def cmd_add(cfg: dict[str, Any], state: State, input_path: Path, now: float) -> 
                          title=raw["title"], text=raw["text"], posted=raw["posted_at"], budget=budget)
         if link == "poster":
             item["poster_link"] = True
+        item["reach"] = reach
+        if comments is not None:
+            item["comments"] = comments
         if budget_problem:  # the post names pay that could not be read: never report it as "not stated"
             item["budget_unreadable"] = True
         reason = "full-time role" if says_full_time(raw.get("budget")) else drop_reason(cfg, item, now)
         if reason:
-            results.append({"url": raw["url"], "result": f"dropped: {reason}"})
+            stale = forget_carried(data, identity_keys(item))
+            results.append({"url": raw["url"], "result": f"dropped: {reason}"
+                            + (" (the copy an earlier run chose is dropped too)" if stale else "")})
             continue
         annotate(add_signals(cfg, item), now)
         if is_seen(item, seen):
@@ -1562,12 +1624,25 @@ def cmd_add(cfg: dict[str, Any], state: State, input_path: Path, now: float) -> 
             known.update(item["keys"])
             added.append(item)
             note = f"added (budget ignored: {budget_problem})" if budget_problem else "added"
+            if ignored:
+                note += f" ({'; '.join(ignored)}: left out)"
             results.append({"url": raw["url"], "result": note, "id": item["id"]})
     data["candidates"] = sorted(data["candidates"] + added, key=lambda i: i["age_hours"])
     state.save_candidates(data)
     return {"ok": True, "added": len(added), "results": results, "candidates": len(data["candidates"]),
             "searches_logged": len(data["searched"]), "searches_rejected": bad_searches,
             "searches_not_in_plan": unplanned}
+
+
+def forget_carried(data: dict[str, Any], keys: set[str]) -> bool:
+    """Remove a carried lead (and its earlier judgment) whose post this run found again breaking a rule."""
+    stale = {c["id"] for c in data["candidates"] if c.get("carried_over") and keys.intersection(identity_keys(c))}
+    if stale:
+        data["candidates"] = [c for c in data["candidates"] if c["id"] not in stale]
+        judged = data.get("carried_judgments")
+        if isinstance(judged, list):
+            data["carried_judgments"] = [j for j in judged if not (isinstance(j, dict) and j.get("id") in stale)]
+    return bool(stale)
 
 
 def norm(text: str) -> str:
@@ -1592,22 +1667,53 @@ def valid_search(e: Any) -> bool:
             and isinstance(e.get("wide"), bool))
 
 
-def search_lines(plan: Any, searched: Any) -> list[str]:
-    """Report lines: per planned site, how many of its planned searches Nod says it ran and how many posts it read.
-    A planned search counts as done when it was logged with the normal or the wider date filter."""
+def search_counts(plan: Any, searched: Any) -> list[tuple[str, int, int, int]]:
+    """Per planned site: (site, planned searches done, planned searches, posts read). A planned search counts as
+    done when it was logged with the normal or the wider date filter."""
     if not isinstance(plan, dict) or not isinstance(plan.get("searches"), list):
         return []
     logged = [e for e in (searched if isinstance(searched, list) else []) if valid_search(e)]
     known = planned_searches(plan)
-    lines = []
-    sites = list(dict.fromkeys(site for site, _ in known.values()))
-    for site in sites:
+    counts = []
+    for site in dict.fromkeys(site for site, _ in known.values()):
         planned = [q for s, q in known.values() if s == site]
         mine = [e for e in logged if known.get((norm(e["site"]), norm(e["query"])), ("", ""))[0] == site]
-        done = {norm(e["query"]) for e in mine}
-        read = sum(e["posts_seen"] for e in mine)
-        lines.append(f"{_safe(str(site))[:40]}: {len(done)} of {len(planned)} planned searches done, "
-                     f"{read} posts read")
+        counts.append((site, len({norm(e["query"]) for e in mine}), len(planned), sum(e["posts_seen"] for e in mine)))
+    return counts
+
+
+def search_lines(plan: Any, searched: Any) -> list[str]:
+    """Report lines: per planned site, how many of its planned searches Nod says it ran and how many posts it read."""
+    return [f"{_safe(str(site))[:40]}: {done} of {planned} planned searches done, {read} posts read"
+            for site, done, planned, read in search_counts(plan, searched)]
+
+
+DASHES_RE = re.compile("[\u2010-\u2015\u2212]")  # a model may write "sign\u2011in" with a non-breaking hyphen
+# Notes that say a site needs the owner to sign in again; plain status ("signed in", "no login needed", "decided not
+# to sign in") must not raise the alarm on every run.
+SIGN_IN_RE = re.compile(
+    r"(?<!no )(?<!not )(?<!n't )(?<!never )"
+    r"\b(?:needs?|requires?|required|asks? for|asked for|asked|wants?|must)\s+(?:(?:me|you|us|the owner)\s+)?"
+    r"(?:to\s+)?(?:a\s+)?(?:re-?)?(?:sign|log)(?:ging|ing)?\s*-?\s*(?:in|on)\b"
+    r"|\blog\s*-?\s*in\s+or\s+sign\s*-?\s*up\b|\bredirected\s+to\s+(?:the\s+|a\s+)?(?:sign|log)\s*-?\s*in\b"
+    r"|(?<!no )\b(?:sign|log)\s*-?\s*(?:in|on)\s+(?:page|wall|screen|prompt|form|required|needed)\b"
+    r"|(?<!no )\blogin\s+(?:page|wall|screen|prompt|form|required|needed)\b"
+    r"|\b(?:signed|logged)\s*-?\s*(?:out|off)\b|\bnot\s+(?:signed|logged)\s*-?\s*in\b"
+    r"|\bauth\s*-?\s*wall\b|\bsign\s*-?\s*up\s+wall\b|\bsession\s+(?:expired|ended|timed out)\b",
+    re.IGNORECASE)
+
+
+def run_warnings(plan: Any, searched: Any, notes: list[str]) -> list[str]:
+    """Warnings for the top of the report, so a half-empty run never looks like a normal quiet day: a site that
+    asked for sign-in (from the run's notes) and a planned site where no search ran at all."""
+    lines = []
+    sign_in = [_safe(n.strip()[:200]) for n in notes if SIGN_IN_RE.search(DASHES_RE.sub("-", n))]
+    if sign_in:
+        lines.append("ACTION NEEDED: sign in again in Nod's browser; until then these searches find nothing:")
+        lines += [f"- {n}" for n in sign_in]
+    for site, done, planned, _read in search_counts(plan, searched):
+        if done == 0 and planned:
+            lines.append(f"Warning: {_safe(str(site))[:40]}: none of its {planned} planned searches ran")
     return lines
 
 
@@ -1630,7 +1736,12 @@ def choose(cfg: dict[str, Any], qualified: list[dict[str, Any]]) -> tuple[str, l
     for hours in cfg["windows_hours"]:
         inside = [i for i in fresh if i["age_hours"] <= hours]
         if len(carried) + len(inside) >= cfg["min_leads"]:
-            return f"{hours}h", ranked(carried + inside[:room])
+            chosen = inside[:room]
+            # Free slots go to older qualified leads, best first: a weak fresh lead must not hide a stronger one
+            # posted a few hours earlier, which a later run may never offer again (owner review, 5 December 2026).
+            ids = {i["id"] for i in chosen}
+            chosen += [i for i in fresh if i["id"] not in ids][: room - len(chosen)]
+            return f"{hours}h", ranked(carried + chosen)
     return "all", ranked(carried + fresh[:room])
 
 
@@ -1686,17 +1797,36 @@ def _bids(lead: dict[str, Any]) -> str:
     return f" | Bids so far: {bids}" + (f" ({level})" if level in ("quiet", "busy") else "")
 
 
+def _reach(lead: dict[str, Any]) -> str:
+    """How the owner can answer the post and how many already did, or "" when nothing is known."""
+    parts = []
+    if lead.get("reach") == "reply":
+        parts.append("Reach: a public reply is possible")
+    elif lead.get("reach") == REACH_UNCHECKED:
+        parts.append("Reach: not checked (open the post before replying)")
+    if type(lead.get("comments")) is int:
+        n = lead["comments"]
+        parts.append(f"{n} {'comment or reply' if n == 1 else 'comments or replies'} so far")
+    return "   " + " | ".join(parts) if parts else ""
+
+
 def format_report(picked: list[dict[str, Any]], window: str, qualified: int, sources: dict[str, Any],
                   notes: list[str], min_leads: int, first_window: int, *, rotation: Any = None,
-                  trends: Any = None, searches: list[str] | None = None) -> str:
+                  trends: Any = None, searches: list[str] | None = None, warnings: list[str] | None = None) -> str:
     """Plain-text report for Telegram and Slack; the model posts it as written."""
     if picked:
         plural = "s" if len(picked) != 1 else ""
         earlier = sum(bool(lead.get("carried_over")) for lead in picked)
         found = f", {earlier} of them found by an earlier run" if earlier else ""  # older than the window
+        hours = int(window.rstrip("h")) if window.endswith("h") else None
+        older = sum(1 for lead in picked if hours is not None and not lead.get("carried_over")
+                    and lead["age_hours"] > hours)
+        found += f", {older} of them posted earlier" if older else ""
         lines = [f"Lead finder: {len(picked)} new lead{plural} ({_window_label(window, first_window)}{found})", ""]
     else:
         lines = ["Lead finder: no new qualifying leads this run", ""]
+    if warnings:
+        lines += [*warnings, ""]
     if isinstance(rotation, dict) and rotation.get("name"):
         lines += [f"Deep search today: {_safe(str(rotation['name']))[:80]}", ""]
     for n, lead in enumerate(picked, 1):
@@ -1705,10 +1835,11 @@ def format_report(picked: list[dict[str, Any]], window: str, qualified: int, sou
                   f"   {lead['source']}, posted {_age(lead['age_hours'])} | Budget: {_safe(pay)}"
                   f"{_bids(lead)}",
                   f"   Why: {_safe(lead.get('reason') or 'fits your services')}"
-                  + (" (found by an earlier run that could not deliver it)" if lead.get("carried_over") else ""),
-                  ("   Poster's page (the post's own link was not shown): " if lead.get("poster_link") else "   ")
+                  + (" (found by an earlier run that could not deliver it)" if lead.get("carried_over") else "")]
+        lines += [x for x in (_reach(lead), f"   Proof: {_safe(lead['proof'])}" if lead.get("proof") else "") if x]
+        lines += [("   Poster's page (the post's own link was not shown): " if lead.get("poster_link") else "   ")
                   + _safe(lead["url"]), ""]
-    if len(picked) < min_leads:
+    if 0 < len(picked) < min_leads:
         lines += [f"Only {qualified} qualifying lead{'s' if qualified != 1 else ''} found in every window checked.", ""]
     if isinstance(trends, list) and trends:
         lines += [_safe(str(t))[:200] for t in trends] + [""]
@@ -1786,15 +1917,21 @@ def cmd_select(cfg: dict[str, Any], state: State, input_path: Path, notes: list[
             used.update(lead["keys"])
             qualified.append(lead)
     window, picked = choose(cfg, qualified)
+    proof = cfg["proof_by_niche"]
+    for lead in picked:  # copies made above: the candidates file is not changed
+        found = next((proof[n].strip() for n in lead.get("niches", []) if str(proof.get(n, "")).strip()), "")
+        if found:
+            lead["proof"] = found
     data = state.candidates()
+    warnings = run_warnings(data.get("browser_plan"), data.get("searched"), notes or [])
     report = format_report(picked, window, len(qualified), data.get("sources", {}), notes or [],
                            cfg["min_leads"], cfg["windows_hours"][0], rotation=data.get("rotation"),
                            trends=data.get("trends"),
-                           searches=search_lines(data.get("browser_plan"), data.get("searched")))
+                           searches=search_lines(data.get("browser_plan"), data.get("searched")), warnings=warnings)
     report_path = state.save_report(report)
     return {"ok": True, "window": window, "selected_ids": [p["id"] for p in picked], "qualified": len(qualified),
             "shortfall": len(picked) < cfg["min_leads"], "unknown_ids": unknown, "title_mismatch_ids": mismatched,
-            "rejected_ids": sorted(rejected),
+            "rejected_ids": sorted(rejected), "warnings": warnings,
             "report_file": str(report_path),
             "report": report, "_picked": picked}
 
@@ -1809,11 +1946,16 @@ def cmd_mark_sent(cfg: dict[str, Any], state: State, ids: list[str], now: float)
     for i in ids:
         for key in by_id[i]["keys"]:
             seen[key] = stamp
-    cutoff = now - cfg["retention_days"] * 86400
+    cutoff = now - float(cfg["retention_days"]) * 86400
     # Text fingerprints expire sooner: a shared opening (a forum template) must not block posts for a year.
-    text_cutoff = now - cfg["text_key_retention_days"] * 86400
-    seen = {k: v for k, v in seen.items()
-            if (to_ts(v) or now) >= (text_cutoff if k.startswith("txt:") else cutoff)}
+    text_cutoff = now - float(cfg["text_key_retention_days"]) * 86400
+    # Poster-page keys only need to catch a re-copy of a post young enough to be collected (largest window).
+    poster_cutoff = now - float(cfg["windows_hours"][-1] + POSTER_KEY_MARGIN_HOURS) * 3600
+
+    def keep_from(key: str) -> float:
+        return poster_cutoff if key.startswith("poster:") else text_cutoff if key.startswith("txt:") else cutoff
+
+    seen = {k: v for k, v in seen.items() if (to_ts(v) or now) >= keep_from(k)}
     state.save_seen(seen)
     return {"ok": True, "marked": len(ids), "remembered_keys": len(seen)}
 

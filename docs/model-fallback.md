@@ -1,11 +1,14 @@
-# Model Failover: ChatGPT First, DeepSeek as Backup
+# Model Failover: Claude First, DeepSeek as Backup
 
 ## Summary
 
-- **Primary:** the owner's ChatGPT plan (signed in with ChatGPT; no API key, no per-token bill).
+- **Primary (since 4 December 2026):** Claude Opus 5.5 (medium effort) on the owner's Anthropic API key, billed per
+  token; Nod's light model for small background jobs is Claude Haiku 5.5. Until 4 December the primary was the
+  owner's ChatGPT plan; when that subscription ended, Nod showed "reconnect" and the 18:00 UTC lead-finder run
+  failed instead of switching (an expired sign-in is not a failover case, see below).
 - **Backup:** `~deepseek/deepseek-flash-latest` through OpenRouter, an alias that always points to the newest
   DeepSeek Flash model (DeepSeek V4.1 Flash 1017 on 28 November 2026).
-- **Measured:** with ChatGPT deliberately cut off in the middle of a task, the backup answered about
+- **Measured (27 November, with ChatGPT as primary):** with ChatGPT deliberately cut off in the middle of a task, the backup answered about
   **8 seconds** after the first failed call and the task completed. No action was needed from the owner.
 
 ## How Nod decides to switch
@@ -17,7 +20,7 @@ From Nod's source (`src/providers/pi/fallback.ts`, revision `d17c097`) and Nod's
 | A call fails **before** any answer text is streamed | The next model in the list is tried. Retryable errors (rate limit, overload, timeout) get Nod's single retry first |
 | Quota or plan limit reached | Switches at once (Nod documentation; not reproduced here, a plan limit cannot be triggered safely) |
 | The answer has **started** streaming, then the connection drops | That reply ends with an error; no switch for that reply |
-| The ChatGPT sign-in is rejected or expired | Nod asks the owner to reconnect; it does not switch |
+| The ChatGPT sign-in is rejected or expired | Nod asks the owner to reconnect; it does not switch (seen live: the 4 December 18:00 UTC run failed with "Reconnect the ChatGPT plan connection") |
 | Conversation too large for the backup's context window | Nod skips that backup and reports why |
 | After a switch | The rest of that run stays on the backup; the next message starts on the primary again |
 
@@ -25,6 +28,8 @@ Up to three backup models can be listed. Nod's interface shows the chain as
 "When you talk to Nod, it uses … If it's busy or unavailable, Nod tries …".
 
 ## The live failover test
+
+This test ran while ChatGPT was the primary; it has not been repeated with Claude as the primary.
 
 `deploy/nod-mehz/tests/nod-chatgpt-cutoff.sh` proves the behaviour on the real server without touching
 anything else:
@@ -69,7 +74,8 @@ truth; OpenRouter's log shows the exact model. Check those, not the label.
 
 | Path | Billing |
 |---|---|
-| ChatGPT primary | Owner's ChatGPT plan, $0 per request in Nod |
+| Claude primary (since 4 December) | Owner's Anthropic account, per token: Opus 5.5 USD 4 input / 20 output per million tokens (cache reads 0.20) |
+| ChatGPT primary (until 4 December) | Owner's ChatGPT plan, $0 per request in Nod |
 | DeepSeek backup | OpenRouter credits: about $0.0004–$0.0009 per call at 15k input tokens |
 | Voice messages | Transcribed through OpenRouter (`openai/gpt-transcribe`), about $0.0005 per 6 seconds |
 

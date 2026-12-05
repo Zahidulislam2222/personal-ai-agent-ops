@@ -4,6 +4,14 @@ All notable changes to this repository. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed (5 December 2026)
+- Lead finder, after the owner's review of six runs (one usable lead in about 15): hard rejections for bait or
+  fake posts, personal or in-person work and work that breaks another site's terms; browser posts record how
+  the owner can reply (`reach`) and how many already did (`comments`), and unreachable or crowded posts are
+  dropped; the report shows reach, replies and an optional proof per niche, and warns at the top when a site
+  needs sign-in or ran no search; repeated poster-page posts are recognised; `min_leads` is 1 with free slots
+  for older qualified leads; the "need a website" search is removed.
+
 ### Fixed (2 December 2026)
 - Lead finder: a mistyped command no longer loses leads. Two scheduled runs had the model add a stray word to
   `mark-sent`, which failed and stopped the run with its selected leads undelivered. Extra words are now

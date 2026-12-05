@@ -37,8 +37,7 @@
     ],
     "general_queries": [
       "\"looking for a freelancer\"",
-      "\"looking for a developer\"",
-      "\"need a website\""
+      "\"looking for a developer\""
     ],
     "social_sites": [
       {
@@ -74,7 +73,23 @@
     168,
     336
   ],
-  "min_leads": 2,
+  "min_leads": 1,
+  "reach": {
+    "_comment": "Owner review, 5 December 2026: a lead the owner cannot answer from a page, or that many others already answered, is not worth sending. max_comments: a post with more comments or replies than this is dropped as crowded (browser posts record what the page shows; forum topics count their replies).",
+    "max_comments": 15
+  },
+  "proof_by_niche": {
+    "_comment": "Optional: per niche key, a short public example of the owner's work that proves the niche (for example a portfolio page). When set, the report shows it under each lead of that niche as 'Proof:'. Empty means no proof line. Public data only: this file is in a public repository.",
+    "automation": "",
+    "ai-agents": "",
+    "shopify": "",
+    "wordpress": "",
+    "fullstack": "",
+    "cloud-devops": "",
+    "integrations": "",
+    "security": "",
+    "healthcare": ""
+  },
   "max_leads": 5,
   "max_candidates": 80,
   "max_candidates_per_source": 25,
@@ -665,5 +680,5 @@
     "max_bid_posts": 10000,
     "min_bid_samples": 5
   },
-  "_windows_comment": "windows_hours: the time windows tried in order until one holds min_leads qualified leads. The largest is 14 days (owner decision, 1 December 2026): older posts are often filled or deleted."
+  "_windows_comment": "windows_hours: the time windows tried in order until one holds min_leads qualified leads. The largest is 14 days (owner decision, 1 December 2026): older posts are often filled or deleted. min_leads is 1 since 5 December 2026 (owner review): a run widens only when nothing qualified, and sends 'no new qualifying leads' rather than padding with weak posts. The chosen window puts its leads first; free slots up to max_leads go to older qualified leads, best score first."
 }

@@ -364,6 +364,10 @@ class AddTests(Base):
 
 
 class SelectTests(Base):  # A6
+    def setUp(self):
+        super().setUp()
+        self.cfg["min_leads"] = 2  # widening with a minimum of 2; the shipped 1: ShippedMinimumTests
+
     def judged(self, pairs):
         return self.write("judged.json", [{"id": i, "score": s, "reason": "fits"} for i, s in pairs])
 
@@ -379,7 +383,8 @@ class SelectTests(Base):  # A6
         self.candidates_at([1, 3, 30])
         out = lf.cmd_select(self.cfg, self.state, self.judged([("t:0", 7), ("t:1", 6), ("t:2", 9)]))
         self.assertEqual(out["window"], "6h")
-        self.assertEqual(out["selected_ids"], ["t:0", "t:1"])
+        # the 30-hour lead scored 9 fills a free slot (owner review, 5 December 2026): it is no longer hidden
+        self.assertEqual(out["selected_ids"], ["t:2", "t:0", "t:1"])
         self.assertFalse(out["shortfall"])
 
     def test_widens_until_two_found(self):
